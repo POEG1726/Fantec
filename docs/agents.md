@@ -65,8 +65,10 @@ Use the local CLI for settings changes, configuration file transfers and service
 
 ## Service and profile behavior
 
-Console mode uses the current user's Local AppData Fantec directory. For a Windows Service registration, set the executable arguments to include `--service`. The default directory in that mode is ProgramData Fantec. The local pipe grants access to the service account, SYSTEM and Administrators. Supply `--user-sid` with the SID of the desktop user if the service runs under a different Windows account. `--data-dir` overrides the directory in both modes.
+Console mode uses `%LocalAppData%\Fantec`. The installed service uses `%ProgramData%\Fantec`, which the installer restricts to SYSTEM and Administrators. `--data-dir` overrides the directory in both modes.
 
-Use `--fast <factor>` for simulator time scaling. `--demo` seeds a fresh data directory. Existing state is recovered from the journal on restart. [Hardware packaging and offline BIOS export](hardware-and-bios.md)
+The installed service runs under LocalSystem. The installer grants the local INTERACTIVE group access to the named pipe through `--user-sid S-1-5-4`. The pipe also grants access to its service account, SYSTEM and Administrators. File import and export use the caller's Windows permissions. The service records startup and runtime failures in `service-error.log` in its data directory.
+
+Use `--fast <factor>` for simulator time scaling. `Fantec.Service.exe --demo` seeds a fresh data directory and recovers its journal on subsequent runs. `Fantec.App.exe --demo` starts a separate simulated service on a private pipe. [Hardware packaging and offline BIOS export](hardware-and-bios.md)
 
 Manually loading a slot suspends automatic profile rules. Use `set-paused false` to resume the rules. Smaller rule priority numbers run first. Profile operations keep settings and custom sensors global. Fantec file import loads both the profile and global settings from the file while preserving the service's MCP permissions.

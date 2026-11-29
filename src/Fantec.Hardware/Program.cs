@@ -39,6 +39,8 @@ internal static class Program
                     "read" => backend.Read(),
                     "setDuty" => backend.SetDuty(request.FanId, request.Duty),
                     "restore" => backend.Restore(),
+                    "recoverControls" => backend.RecoverControls(request.RestoreIds ??
+                        throw new IOException("The recovery control IDs are required.")),
                     "configureStorage" => backend.ConfigureStorage(request.Storage ??
                         throw new IOException("The storage configuration is required.")),
                     _ => throw new IOException("Unknown hardware transport command.")

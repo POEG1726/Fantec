@@ -5,7 +5,7 @@ using Fantec.Core;
 namespace Fantec.Hardware.Transport;
 
 public sealed record HardwareRequest(string Operation, string? FanId = null, double? Duty = null,
-    HardwareStorageSettings? Storage = null);
+    HardwareStorageSettings? Storage = null, string[]? RestoreIds = null);
 
 public sealed record HardwareStorageSettings(bool Enabled, bool ExcludeUsb, int IntervalSeconds);
 

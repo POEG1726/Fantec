@@ -13,41 +13,56 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        ServiceOptions? options = null;
         try
         {
-            var options = ServiceOptions.Parse(args);
+            options = ServiceOptions.Parse(args);
             if (options.Help)
             {
                 Console.WriteLine("Fantec.Service [--simulate | --hardware] [--demo] [--pipe NAME] [--data-dir PATH] [--fast FACTOR] [--service] [--user-sid SID]");
                 return 0;
             }
-            if (options.WindowsService)
-            {
-                using var service = new WindowsService(options);
-                ServiceBase.Run(service);
-            }
-            else
-            {
-                using var host = new ServiceHost(options);
-                using var power = PowerNotifications.Register(host.SetSuspended);
-                ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; host.Stop(); };
-                EventHandler exiting = (_, _) => host.EmergencyRestore();
-                Console.CancelKeyPress += cancel;
-                AppDomain.CurrentDomain.ProcessExit += exiting;
-                try { await host.RunAsync().ConfigureAwait(false); }
-                finally
-                {
-                    Console.CancelKeyPress -= cancel;
-                    AppDomain.CurrentDomain.ProcessExit -= exiting;
-                }
-            }
-            return 0;
+            return options.WindowsService ? RunService(options) : await RunConsoleAsync(options).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex.Message);
+            if (options is not null) ServiceErrorLog.Write(options.DataDirectory, ex);
+            else Console.Error.WriteLine(ex.Message);
             return 1;
         }
+    }
+
+    private static int RunService(ServiceOptions options)
+    {
+        using var service = new WindowsService(options);
+        try { ServiceBase.Run(service); }
+        catch when (service.ExitCode != 0) { return service.ExitCode; }
+        return service.ExitCode;
+    }
+
+    internal static async Task<int> RunConsoleAsync(ServiceOptions options, IControlBackend? simulationBackend = null)
+    {
+        using var host = new ServiceHost(options, simulationBackend);
+        using var power = PowerNotifications.Register(host.SetSuspended);
+        ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; host.Stop(); };
+        EventHandler exiting = (_, _) => host.EmergencyRestore();
+        Console.CancelKeyPress += cancel;
+        AppDomain.CurrentDomain.ProcessExit += exiting;
+        try
+        {
+            try { await host.RunAsync().ConfigureAwait(false); }
+            catch (Exception ex)
+            {
+                ServiceErrorLog.Write(options.DataDirectory, ex);
+                return 1;
+            }
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancel;
+            AppDomain.CurrentDomain.ProcessExit -= exiting;
+        }
+        return 0;
     }
 
     private sealed class WindowsService : ServiceBase
@@ -68,14 +83,40 @@ internal static class Program
 
         protected override void OnStart(string[] args)
         {
-            host = new ServiceHost(options);
-            run = host.RunAsync();
-            if (run.IsCompleted) run.GetAwaiter().GetResult();
-            _ = run.ContinueWith(_ => Stop(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            try
+            {
+                host = new ServiceHost(options);
+                run = host.RunAsync();
+                if (run.IsCompleted) run.GetAwaiter().GetResult();
+                _ = ObserveAsync(run);
+            }
+            catch (Exception ex)
+            {
+                RecordFailure(ex);
+                CloseHost(waitForRun: false);
+                throw;
+            }
         }
 
-        protected override void OnStop() => StopHost();
-        protected override void OnShutdown() => StopHost();
+        private async Task ObserveAsync(Task running)
+        {
+            try { await running.ConfigureAwait(false); }
+            catch (Exception ex)
+            {
+                RecordFailure(ex);
+                if (CloseHost(waitForRun: false))
+                {
+                    // A runtime fault can arrive before SCM reports RUNNING. Terminate after cleanup
+                    // so SCM sees the failure regardless of which startup status it last received.
+                    Environment.Exit(ExitCode);
+                }
+                return;
+            }
+            if (Volatile.Read(ref host) is not null) Stop();
+        }
+
+        protected override void OnStop() => CloseHost(waitForRun: true);
+        protected override void OnShutdown() => CloseHost(waitForRun: true);
 
         protected override bool OnPowerEvent(PowerBroadcastStatus powerStatus)
         {
@@ -84,16 +125,33 @@ internal static class Program
             return true;
         }
 
-        private void StopHost()
+        private bool CloseHost(bool waitForRun)
         {
             var current = Interlocked.Exchange(ref host, null);
-            if (current is null) return;
-            using (current)
+            if (current is null) return false;
+            try
             {
                 current.Stop();
-                run?.GetAwaiter().GetResult();
+                if (waitForRun) run?.GetAwaiter().GetResult();
             }
+            catch (Exception ex) { RecordFailure(ex); }
+            finally
+            {
+                try { current.Dispose(); }
+                catch (Exception ex) { ServiceErrorLog.Write(options.DataDirectory, ex); ExitCode = 1; }
+            }
+            return true;
         }
+
+        private int failureReported;
+
+        private void RecordFailure(Exception error)
+        {
+            ExitCode = 1;
+            if (Interlocked.Exchange(ref failureReported, 1) == 0)
+                ServiceErrorLog.Write(options.DataDirectory, error);
+        }
+
     }
 }
 

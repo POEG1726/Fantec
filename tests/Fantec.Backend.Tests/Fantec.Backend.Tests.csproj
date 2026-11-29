@@ -10,7 +10,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="../../src/Fantec.Core/Fantec.Core.csproj" />
     <ProjectReference Include="../../src/Fantec.Client/Fantec.Client.csproj" />
-    <ProjectReference Include="../../src/Fantec.Service/Fantec.Service.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Fantec.Service/Fantec.Service.csproj" />
     <ProjectReference Include="../../src/Fantec.Cli/Fantec.Cli.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

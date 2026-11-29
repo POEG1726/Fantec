@@ -105,7 +105,7 @@ Goal: as fast as possible while accurate, never all fans loud at once.
 
 ## BIOS export: MSI MPG B850M EDGE TI MAX WIFI (MS-7E92), BIOS 1.A33
 
-Established by offline static analysis only (vendor setup data):
+Established by offline static analysis. The checked-in field inventory records the source evidence:
 
 - Fan settings live in NVRAM variable `HwmSetupData`, GUID `B4B6D1E7-039D-4CEF-8742-BA34DA443ECE`, size `0x3B4`.
   All 293 fields: `docs/research/msi-7e92-1a33-hwmsetupdata.json`.

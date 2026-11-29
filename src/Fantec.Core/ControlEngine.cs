@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Fantec.Contracts;
 
 namespace Fantec.Core;
@@ -8,11 +7,10 @@ public sealed class ControlEngine
     private readonly IControlBackend backend;
     private readonly TimeProvider clock;
     private readonly Func<string, bool> processRunning;
-    private readonly string eventPath;
+    private readonly EventJournal events;
     private readonly SensorEvaluator sensors = new();
     private readonly CurveEvaluator curves = new();
     private readonly Queue<Snapshot> history = new();
-    private readonly Queue<EventEntry> events = new();
     private readonly Dictionary<string, OperatingState> fans = new();
     private readonly Dictionary<string, TimedDuty> overrides = new();
     private readonly HashSet<CriticalRule> critical = new();
@@ -36,14 +34,7 @@ public sealed class ControlEngine
         this.processRunning = processRunning ?? (_ => false);
         Store = new(dataDirectory, seed, clock);
         Store.Changed += OnDocumentChanged;
-        eventPath = Path.Combine(dataDirectory, "events.json");
-        try
-        {
-            if (File.Exists(eventPath))
-                foreach (var entry in JsonSerializer.Deserialize(File.ReadAllBytes(eventPath), FantecJsonContext.Type<EventEntry[]>()) ?? [])
-                    events.Enqueue(entry);
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+        events = new EventJournal(dataDirectory);
         lastControl = started = clock.GetUtcNow();
         lastDocument = Store.Current;
         RefreshSensors();
@@ -122,6 +113,7 @@ public sealed class ControlEngine
     public void RefreshSensors()
     {
         var readings = backend.ReadSensors();
+        Store.DiscoverFans(backend.Fans);
         var now = clock.GetUtcNow();
         if (now >= nextStorage)
         {
@@ -211,7 +203,8 @@ public sealed class ControlEngine
     {
         RequireAssistedReady();
         var selected = SelectFans(fanIds);
-        calibration = new BatchCalibration(backend, selected, Document.Settings, clock);
+        calibration = new BatchCalibration(backend, selected, Document.Settings, clock,
+            sensor => LogIgnoredTemperature("calibration", sensor));
         Log(EventLevel.Info, "Fan calibration started.");
     }
 
@@ -225,9 +218,13 @@ public sealed class ControlEngine
     public void StartPairing(IReadOnlyList<string> fanIds)
     {
         RequireAssistedReady();
-        pairing = new AutoPairing(backend, SelectFans(fanIds), Document.Settings);
+        pairing = new AutoPairing(backend, SelectFans(fanIds), Document.Settings,
+            sensor => LogIgnoredTemperature("pairing", sensor));
         Log(EventLevel.Info, "Automatic fan pairing started.");
     }
+
+    private void LogIgnoredTemperature(string operation, SensorReading sensor) =>
+        Log(EventLevel.Info, $"The {operation} temperature guard is ignoring '{sensor.Name}' ({sensor.Group}) for this run.", sensor.Id);
 
     public void CancelPairing()
     {
@@ -261,7 +258,7 @@ public sealed class ControlEngine
     public IReadOnlyList<EventEntry> Events(int max)
     {
         DocumentValidation.Range(max, 0, 10000);
-        return events.Reverse().Take(max).ToArray();
+        return events.Latest(max);
     }
 
     public History GetHistory(IReadOnlyList<string> ids)
@@ -301,14 +298,7 @@ public sealed class ControlEngine
     public void Log(EventLevel level, string message, string? id = null)
     {
         var entry = new EventEntry(clock.GetUtcNow(), level, message, id);
-        events.Enqueue(entry);
-        while (events.Count > 1000) events.Dequeue();
-        try
-        {
-            File.WriteAllBytes(eventPath + ".tmp", JsonSerializer.SerializeToUtf8Bytes(events.ToArray(), FantecJsonContext.Type<EventEntry[]>()));
-            File.Move(eventPath + ".tmp", eventPath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        events.Add(entry);
         EventLogged?.Invoke(entry);
     }
 
@@ -553,8 +543,13 @@ public sealed class ControlEngine
             state.DriftAlerted = false;
             return;
         }
-        var expected = ControlMath.Graph(applied, calibration.Rising.Select(x => new CurvePoint(x.Duty, x.Rpm)).ToArray());
-        if (!(expected > 0 && Math.Abs(expected - rpm.Value) > Math.Max(100, expected * 0.2)))
+        bool OutsideTolerance(IReadOnlyList<CalibrationPoint> points)
+        {
+            var expected = ControlMath.Graph(applied, points.Select(x => new CurvePoint(x.Duty, x.Rpm)).ToArray());
+            return double.IsFinite(expected) && Math.Abs(expected - rpm.Value) > Math.Max(100, expected * 0.2);
+        }
+
+        if (!OutsideTolerance(calibration.Rising) || !OutsideTolerance(calibration.Falling))
         {
             state.DriftSince = null;
             state.DriftAlerted = false;

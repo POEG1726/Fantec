@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.ExceptionServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -17,6 +18,7 @@ internal sealed class ServiceHost : IDisposable
     private readonly object gate = new();
     private readonly ServiceOptions options;
     private readonly CancellationTokenSource lifetime = new();
+    private readonly TaskCompletionSource<Exception> externalFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<Session> sessions = [];
     private readonly FileStream lease;
     private readonly IControlBackend backend;
@@ -24,7 +26,7 @@ internal sealed class ServiceHost : IDisposable
     private readonly TimeProvider clock;
     private readonly PipeSecurity security;
 
-    public ServiceHost(ServiceOptions options)
+    public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null)
     {
         this.options = options;
         security = MakeSecurity(options.UserSid);
@@ -35,7 +37,7 @@ internal sealed class ServiceHost : IDisposable
         {
             clock = options.Speed == 1 ? TimeProvider.System : new SimulationClock(TimeProvider.System, options.Speed);
             if (options.Hardware) created = HardwareProcessBackend.Start(true, clock);
-            else created = new SimulatorBackend(clock);
+            else created = simulationBackend ?? new SimulatorBackend(clock);
             backend = created;
             var seed = backend is SimulatorBackend simulator ? simulator.CreateDocument(options.Demo) : new Document
             {
@@ -51,11 +53,19 @@ internal sealed class ServiceHost : IDisposable
             engine.SnapshotReceived += snapshot => Broadcast("snapshot", snapshot);
             engine.EventLogged += entry => Broadcast("eventLogged", entry);
         }
-        catch
+        catch (Exception error)
         {
-            (created as IDisposable)?.Dispose();
-            lease.Dispose();
-            lifetime.Dispose();
+            try { created?.Restore(); }
+            catch (Exception cleanupError) { ServiceErrorLog.Write(options.DataDirectory, cleanupError); }
+            try { (created as IDisposable)?.Dispose(); }
+            catch (Exception cleanupError) { ServiceErrorLog.Write(options.DataDirectory, cleanupError); }
+            finally
+            {
+                lease.Dispose();
+                lifetime.Dispose();
+            }
+            if (error is HardwareHostException)
+                new EventJournal(options.DataDirectory).Add(new EventEntry(DateTimeOffset.UtcNow, EventLevel.Error, error.Message, null));
             throw;
         }
     }
@@ -80,8 +90,9 @@ internal sealed class ServiceHost : IDisposable
             new(WellKnownSidType.LocalSystemSid, null),
             new(WellKnownSidType.BuiltinAdministratorsSid, null)
         };
-        if (user is not null) sids.Add(user);
         foreach (var sid in sids) security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));
+        if (user is not null && !sids.Contains(user))
+            security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite | PipeAccessRights.ReadPermissions, AccessControlType.Allow));
         return security;
     }
 
@@ -89,34 +100,50 @@ internal sealed class ServiceHost : IDisposable
     {
         var ticks = TickAsync();
         var accept = AcceptAsync();
+        var signal = externalFailure.Task;
+        Exception? failure = null;
         try
         {
-            await (await Task.WhenAny(ticks, accept).ConfigureAwait(false)).ConfigureAwait(false);
+            var completed = await Task.WhenAny(ticks, accept, signal).ConfigureAwait(false);
+            if (completed == signal) throw await signal.ConfigureAwait(false);
+            await completed.ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally
+        catch (Exception ex) { failure = ex; }
+
+        Stop();
+        try { await Task.WhenAll(ticks, accept).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { failure ??= ex; }
+        if (signal.IsCompletedSuccessfully) failure ??= signal.Result;
+
+        try { EmergencyRestore(); }
+        catch (Exception ex)
         {
-            Stop();
-            try { await Task.WhenAll(ticks, accept).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            finally
-            {
-                try { EmergencyRestore(); }
-                finally
-                {
-                    Task[] connections;
-                    lock (gate) connections = sessions.Select(x => x.Completion).ToArray();
-                    await Task.WhenAll(connections).ConfigureAwait(false);
-                }
-            }
+            if (failure is not null) ServiceErrorLog.Write(options.DataDirectory, ex);
+            failure ??= ex;
         }
+        if (failure is HardwareHostException hardware)
+        {
+            lock (gate) engine.Log(EventLevel.Error, hardware.Message);
+        }
+
+        Task[] connections;
+        lock (gate) connections = sessions.Select(x => x.Completion).ToArray();
+        try { await Task.WhenAll(connections).ConfigureAwait(false); }
+        catch (Exception ex) { failure ??= ex; }
+        if (failure is not null) ExceptionDispatchInfo.Throw(failure);
     }
 
     public void Stop() => lifetime.Cancel();
 
     public void SetSuspended(bool value)
     {
-        lock (gate) engine.SetSuspended(value);
+        lock (gate)
+        {
+            try { engine.SetSuspended(value); }
+            catch (Exception ex) { externalFailure.TrySetResult(ex); }
+        }
     }
 
     public void EmergencyRestore()
@@ -245,6 +272,11 @@ internal sealed class ServiceHost : IDisposable
             Authorize(session.Kind.Value, request.Method);
             var result = Dispatch(session, request.Method, args);
             return new Packet(new PipeMessage(request.Id, result), request.Method == "shutdown");
+        }
+        catch (HardwareHostException ex)
+        {
+            externalFailure.TrySetResult(ex);
+            return Error(request, ErrorCode.Internal, ex.Message);
         }
         catch (FantecException ex) { return Error(request, ex.Code, ex.Message); }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidDataException or NullReferenceException)

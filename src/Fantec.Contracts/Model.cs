@@ -210,7 +210,7 @@ public sealed record Settings
     public string AccentColor { get; init; } = "#0B7A75";
     public TemperatureUnit TemperatureUnit { get; init; }
     public bool HideUnpaired { get; init; } = true;
-    public bool StartWithWindows { get; init; }
+    public bool StartWithWindows { get; init; } = true;
     public bool StartMinimized { get; init; } = true;
     public int StartupDelaySeconds { get; init; }
     public bool McpEnabled { get; init; }

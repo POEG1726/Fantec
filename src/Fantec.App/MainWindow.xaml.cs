@@ -101,7 +101,7 @@ public sealed partial class MainWindow : Window
             var tray = Path.Combine(AppContext.BaseDirectory, "Fantec.Tray.exe");
             if (d.Settings.StartWithWindows && File.Exists(tray)) System.Diagnostics.Process.Start(tray)?.Dispose();      // it exits by itself when one already runs
         }
-        if (!d.Settings.SetupCompleted && !_setupShown && _session.Connected && d.Revision > 0)
+        if (!d.Settings.SetupCompleted && !_setupShown && _session.Connected)
         {
             _setupShown = true;
             _ = ShowSetupAsync();

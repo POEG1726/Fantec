@@ -48,7 +48,10 @@ public sealed partial class HomeView : UserControl
     private void LoadDocument()
     {
         var document = _session.Document;
-        Sync(_tiles, document.Settings.PinnedSensors, t => t.Id, id => new SensorTile(id));
+        // Nothing pinned yet: show the first temperature of every group.
+        var pinned = document.Settings.PinnedSensors.Count > 0 ? document.Settings.PinnedSensors
+            : [.. _session.Snapshot.Sensors.Where(x => x.Kind == SensorKind.Temperature).GroupBy(x => x.Group).Take(6).Select(g => g.First().Id)];
+        Sync(_tiles, pinned, t => t.Id, id => new SensorTile(id));
 
         var choices = new List<Choice> { new(null, "No curve"), new(FanRow.ManualId, "Manual") };
         choices.AddRange(document.Curves.Select(c => new Choice(c.Id, c.Name)));
@@ -121,6 +124,7 @@ public sealed partial class HomeView : UserControl
 
         var curve = Selected;
         EditorArea.Visibility = curve is null ? Visibility.Collapsed : Visibility.Visible;
+        EditorHint.Visibility = EditorArea.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         if (curve is null) { _parametersFor = null; return; }
         if (CurveName.FocusState == FocusState.Unfocused) CurveName.Text = curve.Name;
         CurveType.Text = CurveShape.TypeName(curve) + (curve.Unit == CurveUnit.Rpm ? ", RPM" : "");

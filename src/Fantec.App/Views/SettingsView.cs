@@ -107,7 +107,7 @@ public sealed partial class SettingsView : UserControl
         foreach (var icon in s.TrayIcons)
         {
             var id = icon.Id;
-            var name = _session.Fan(icon.TargetId)?.Name ?? _session.SensorName(icon.TargetId);
+            var name = _session.Fan(icon.TargetId)?.DisplayName ?? _session.SensorName(icon.TargetId);
             var row = FormRow.Combo(name, TrayColors, icon.Color, v => Save(x => x with { TrayIcons = [.. x.TrayIcons.Select(t => t.Id == id ? t with { Color = v } : t)] }));
             tray.Children.Add(WithRemove(row, () => SaveAndRebuild(x => x with { TrayIcons = [.. x.TrayIcons.Where(t => t.Id != id)] })));
         }
@@ -186,7 +186,7 @@ public sealed partial class SettingsView : UserControl
         var taken = used.ToHashSet();
         var items = _session.Snapshot.Sensors.Where(x => x.Kind == SensorKind.Temperature && !taken.Contains(x.Id))
             .Select(x => ((string?)x.Id, _session.SensorName(x.Id))).ToList();
-        if (includeFans) items.AddRange(_session.Document.Fans.Select(f => ((string?)f.Id, f.Name)));
+        if (includeFans) items.AddRange(_session.Document.Fans.Select(f => ((string?)f.Id, f.DisplayName)));
         items.Insert(0, (null, "Choose"));
         return FormRow.Combo(label, items, null, v => { if (v is not null) add(v); }, width: 180);
     }

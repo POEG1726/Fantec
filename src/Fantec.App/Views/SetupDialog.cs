@@ -86,10 +86,10 @@ public static class SetupDialog
             grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new() { Width = new(140) });
             grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            var name = new TextBox { Text = fan.Name, FontSize = 13 };
+            var name = new TextBox { Text = fan.Name, PlaceholderText = fan.SystemName, FontSize = 13 };
             name.LostFocus += (_, _) =>
             {
-                if (session.Fan(id) is { } f && name.Text.Trim() is { Length: > 0 } text && text != f.Name)
+                if (session.Fan(id) is { } f && name.Text.Trim() is var text && text != f.Name)
                     _ = session.EditAsync(c => c.UpsertFanAsync(f with { Name = text }));
             };
             var role = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Case", "CPU cooler", "Pump", "GPU" }, SelectedIndex = (int)fan.Role };

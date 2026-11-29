@@ -221,7 +221,7 @@ public sealed partial class HomeView : UserControl
                 break;
             case SyncCurve s:
                 var fans = new List<(string? Value, string Name)> { (null, "Choose a fan") };
-                fans.AddRange(_session.Document.Fans.Select(x => ((string?)x.Id, x.Name)));
+                fans.AddRange(_session.Document.Fans.Select(x => ((string?)x.Id, x.DisplayName)));
                 NoPlot.Children.Add(FormRow.Combo("Follow", fans, s.FanId, v => Save(x => ((SyncCurve)x) with { FanId = v }), width: 200));
                 NoPlot.Children.Add(FormRow.Number("Offset %", s.Offset, -100, 100, 1, v => Save(x => ((SyncCurve)x) with { Offset = v })));
                 NoPlot.Children.Add(FormRow.Toggle("Proportional offset", s.OffsetMode == OffsetMode.Proportional,
@@ -231,7 +231,7 @@ public sealed partial class HomeView : UserControl
 
         Add(FormRow.Toggle("RPM mode", curve.Unit == CurveUnit.Rpm,
             v => Save(x => x with { Unit = v ? CurveUnit.Rpm : CurveUnit.Percent }), "Needs calibrated fans."));
-        var users = string.Join(", ", _session.Document.Fans.Where(f => f.CurveId == curve.Id && f.ManualDuty is null).Select(f => f.Name));
+        var users = string.Join(", ", _session.Document.Fans.Where(f => f.CurveId == curve.Id && f.ManualDuty is null).Select(f => f.DisplayName));
         Add(FormRow.Note("Used by: " + (users.Length == 0 ? "none" : users)));
     }
 

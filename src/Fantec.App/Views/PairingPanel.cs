@@ -43,7 +43,7 @@ public sealed partial class PairingPanel : UserControl
         var speeds = new List<(string? Value, string Name)> { (null, "Not paired") };
         speeds.AddRange(_session.Snapshot.Sensors.Where(s => s.Kind == SensorKind.FanSpeed).Select(s => ((string?)s.Id, _session.SensorName(s.Id))));
         var fans = _session.Document.Fans.OrderBy(f => f.Order).ToList();
-        var signature = string.Join('|', fans.Select(f => $"{f.Id},{f.Name},{f.SpeedSensorId}")) + speeds.Count;
+        var signature = string.Join('|', fans.Select(f => $"{f.Id},{f.DisplayName},{f.SpeedSensorId}")) + speeds.Count;
         if (signature != _signature)
         {
             _signature = signature;
@@ -51,7 +51,7 @@ public sealed partial class PairingPanel : UserControl
             foreach (var fan in fans)
             {
                 var id = fan.Id;
-                _list.Children.Add(FormRow.Combo(fan.Name, speeds, fan.SpeedSensorId, v =>
+                _list.Children.Add(FormRow.Combo(fan.DisplayName, speeds, fan.SpeedSensorId, v =>
                 {
                     if (_session.Fan(id) is { } f && f.SpeedSensorId != v) _ = _session.EditAsync(c => c.UpsertFanAsync(f with { SpeedSensorId = v }));
                 }, width: 240));
@@ -68,7 +68,7 @@ public sealed partial class PairingPanel : UserControl
         _start.IsEnabled = !progress.Running && !_session.Snapshot.Calibration.Running && _session.Document.Fans.Count > 0;
         var paired = _session.Document.Fans.Count(f => f.SpeedSensorId is not null);
         _summary.Text = progress.Running
-            ? $"Testing {_session.Fan(progress.CurrentFanId)?.Name ?? "…"}, {progress.Percent:0} %"
+            ? $"Testing {_session.Fan(progress.CurrentFanId)?.DisplayName ?? "…"}, {progress.Percent:0} %"
             : $"{paired} of {_session.Document.Fans.Count} paired. Fans without a sensor go to the hidden group.";
     }
 

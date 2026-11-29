@@ -150,6 +150,7 @@ public sealed partial class MainWindow : Window
 
     private void Select(Button button)
     {
+        ShowPanel(false);
         foreach (var b in new[] { HomeButton, SensorsButton, SettingsButton })
             b.Background = b == button ? Theming.Brush(Root, "FWash") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var home = button == HomeButton;
@@ -162,6 +163,12 @@ public sealed partial class MainWindow : Window
     private void OnHome(object sender, RoutedEventArgs e) => Select(HomeButton);
     private void OnSettings(object sender, RoutedEventArgs e) => Select(SettingsButton);
     private void OnSensors(object sender, RoutedEventArgs e) => ShowPanel(true);
+    private void OnEscapeKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = PanelHost.Visibility == Visibility.Visible;
+        ShowPanel(false);
+    }
+
     private void OnScrimTapped(object sender, TappedRoutedEventArgs e) => ShowPanel(false);
 
     private static SlotRow? Slot(object sender) => (sender as FrameworkElement)?.DataContext as SlotRow;
@@ -205,8 +212,17 @@ public sealed partial class MainWindow : Window
 
     private async void OnAddSlot(object sender, RoutedEventArgs e) => await _session.EditAsync(c => c.AddSlotAsync());
 
-    private async void OnPair(object sender, RoutedEventArgs e) => await PairingPanel.ShowAsync(_session, Root.XamlRoot);
-    private async void OnCalibrate(object sender, RoutedEventArgs e) => await CalibrationPanel.ShowAsync(_session, Root.XamlRoot);
+    private async void OnPair(object sender, RoutedEventArgs e)
+    {
+        ShowPanel(false);
+        await PairingPanel.ShowAsync(_session, Root.XamlRoot);
+    }
+
+    private async void OnCalibrate(object sender, RoutedEventArgs e)
+    {
+        ShowPanel(false);
+        await CalibrationPanel.ShowAsync(_session, Root.XamlRoot);
+    }
     private async void OnDiscardDraft(object sender, RoutedEventArgs e) => await _session.EditAsync(c => c.DiscardDraftAsync());
     private async void OnDraftDismissed(InfoBar sender, object args) => await _session.EditAsync(c => c.DismissDraftNoticeAsync());
 

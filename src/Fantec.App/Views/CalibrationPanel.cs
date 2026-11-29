@@ -23,8 +23,6 @@ public sealed partial class CalibrationPanel : UserControl
         _session = session;
         _all.Click += (_, _) => { foreach (var row in _rows.Values) if (row.Box.IsEnabled) row.Box.IsChecked = _all.IsChecked; UpdateStart(); };
         var stack = new StackPanel { Spacing = 8, Width = 560 };
-        stack.Children.Add(FormRow.Note(
-            "Half of the fans sweep up from 0 % while the others sweep down from 100 %, then they swap. The noise stays level and every fan is measured in both directions. Pumps are never stopped."));
         stack.Children.Add(_all);
         stack.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 320, Padding = new(0, 0, 14, 0) });
         stack.Children.Add(_bar);
@@ -68,7 +66,7 @@ public sealed partial class CalibrationPanel : UserControl
                 _list.Children.Add(grid);
                 _rows[fan.Id] = row;
             }
-            row.Box.Content = fan.Name;
+            row.Box.Content = fan.DisplayName;
             row.Box.IsEnabled = fan.SpeedSensorId is not null;
             if (first) row.Box.IsChecked = fan.SpeedSensorId is not null && fan.Calibration is null && !fan.Hidden;
             if (fan.SpeedSensorId is null) row.Box.IsChecked = false;

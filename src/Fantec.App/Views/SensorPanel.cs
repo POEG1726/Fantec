@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Fantec.App.Views;
 
-/// <summary>Right-hand panel: browse and pin sensors, choose the source of a curve, create custom sensors.</summary>
+/// <summary>Centred overlay: browse and pin sensors, choose the source of a curve, create custom sensors.</summary>
 public sealed partial class SensorPanel : UserControl
 {
     private enum Mode { Browse, Pick, Edit }
@@ -57,8 +57,8 @@ public sealed partial class SensorPanel : UserControl
 
         var top = new StackPanel { Spacing = 10, Padding = new(16, 14, 16, 12) };
         top.Children.Add(header);
-        top.Children.Add(tools);
         top.Children.Add(_form);
+        top.Children.Add(tools);
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });

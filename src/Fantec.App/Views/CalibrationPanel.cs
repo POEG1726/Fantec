@@ -56,7 +56,7 @@ public sealed partial class CalibrationPanel : UserControl
                 row.Box.Click += (_, _) => UpdateStart();
                 var grid = new Grid { ColumnSpacing = 10 };
                 grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-                grid.ColumnDefinitions.Add(new() { Width = new(200) });
+                grid.ColumnDefinitions.Add(new() { Width = new(230) });
                 grid.ColumnDefinitions.Add(new() { Width = new(90) });
                 row.State.VerticalAlignment = VerticalAlignment.Center;
                 row.Bar.VerticalAlignment = VerticalAlignment.Center;
@@ -105,7 +105,7 @@ public sealed partial class CalibrationPanel : UserControl
     }
 
     private static string Result(Fan? fan) => fan?.Calibration is { } c
-        ? $"Start {c.StartDuty:0} %, stop {c.StopDuty:0} %, max {c.MaxRpm:0} RPM" : "Not calibrated";
+        ? $"Start {c.StartDuty:0} %, stop {c.StopDuty:0} %, {c.MaxRpm:0} RPM" : "Not calibrated";
 
     private void UpdateStart()
     {

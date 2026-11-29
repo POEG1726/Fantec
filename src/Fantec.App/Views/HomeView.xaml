@@ -183,6 +183,7 @@
                 </Grid>
             </Border>
 
+            <TextBlock Grid.Column="1" x:Name="EditorHint" Canvas.ZIndex="1" Style="{StaticResource SubText}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Create or select a curve to edit it here." Visibility="Collapsed" />
             <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16,12">
                 <Grid x:Name="EditorArea" ColumnSpacing="20">
                     <Grid.ColumnDefinitions>

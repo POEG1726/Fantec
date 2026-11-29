@@ -1,5 +1,9 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Fantec.App/Fantec.App.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/Fantec.Tray/Fantec.Tray.csproj" />
     <Project Path="src/Fantec.Bios/Fantec.Bios.csproj" />
     <Project Path="src/Fantec.Cli/Fantec.Cli.csproj" />
     <Project Path="src/Fantec.Client/Fantec.Client.csproj" />

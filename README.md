@@ -15,7 +15,7 @@ Fantec controls your fans from temperature curves. A small native service does t
 - **One table, one editor.** All fans, curves and live values on a single screen, with a light and a dark theme.
 - **Every curve type you know.** Linear, graph, mix, trigger, flat, sync and auto, in percent or RPM, with hysteresis and response time.
 - **Per-fan offset.** Share one curve and shift a single fan. A 50 % curve with an offset of −10 runs that fan at 40 %. Offsets can also be proportional.
-- **Fast, quiet calibration.** Select several fans at once. Half of them sweep up from 0 % while the others sweep down from 100 %, then they swap. It refines only where the fan's behavior changes.
+- **Fast, quiet calibration.** Select several fans at once. Fantec measures them together, keeps the noise down and refines only where a fan's behavior changes.
 - **Automatic pairing.** Fantec finds out which speed sensor belongs to which fan. Fans without a sensor move to a hidden group.
 - **Custom sensors.** Mix, time average, offset and file sensors, which can be nested.
 - **Profile slots and recovery.** Empty slots you fill yourself, plus a *Last unsaved* entry that survives a crash or a reboot.

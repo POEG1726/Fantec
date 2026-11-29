@@ -9,7 +9,8 @@ public sealed class AutoPairing
     private readonly IControlBackend _backend;
     private readonly Fan[] _fans;
     private readonly double?[] _original;
-    private readonly double _temperatureLimit;
+    private readonly AssistedTemperatureGuard _temperature;
+    private readonly AssistedTachometerGuard _tachometers;
     private readonly double _pumpMinimum;
     private readonly List<PairingResult> _results = [];
     private readonly HashSet<string> _usedTachometers = new(StringComparer.Ordinal);
@@ -21,15 +22,15 @@ public sealed class AutoPairing
     private double _duty;
     private bool _running = true;
 
-    public AutoPairing(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings)
+    public AutoPairing(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings,
+        Action<SensorReading>? onIgnoredTemperature = null)
     {
         _backend = backend;
         _fans = fans.ToArray();
-        _temperatureLimit = settings.CalibrationTemperatureLimit;
         _pumpMinimum = settings.PumpMinimumDuty;
         if (_fans.Length == 0 || _fans.Select(fan => fan.Id).Distinct(StringComparer.Ordinal).Count() != _fans.Length)
             throw new FantecException(ErrorCode.Invalid, "Select one or more distinct fans.");
-        if (!double.IsFinite(_pumpMinimum) || _pumpMinimum is < 0 or > 100 || !double.IsFinite(_temperatureLimit))
+        if (!double.IsFinite(_pumpMinimum) || _pumpMinimum is < 0 or > 100 || !double.IsFinite(settings.CalibrationTemperatureLimit))
             throw new FantecException(ErrorCode.Invalid, "Invalid pump minimum or pairing temperature limit.");
 
         var available = backend.Fans.Select(fan => fan.Id).ToHashSet(StringComparer.Ordinal);
@@ -40,6 +41,10 @@ public sealed class AutoPairing
 
         _original = _fans.Select(fan => backend.GetDuty(fan.Id)).ToArray();
         _duty = backend.GetEffectiveDuty(_fans[0].Id);
+        var initial = backend.ReadSensors();
+        _temperature = new AssistedTemperatureGuard(initial, settings, "pairing", onIgnoredTemperature);
+        _tachometers = new AssistedTachometerGuard(_fans.Select(fan => fan.SpeedSensorId).OfType<string>());
+        _tachometers.ExpectAvailable(AssistedTachometerGuard.ReadValues(initial));
     }
 
     public bool IsRunning => _running;
@@ -61,9 +66,21 @@ public sealed class AutoPairing
         try
         {
             var readings = _backend.ReadSensors();
-            if (AssistedSafety.HotSensor(readings, _temperatureLimit) is { } hot)
+            if (_temperature.Read(readings) is { } hot)
             {
                 Finish($"Pairing temperature limit reached at {hot.Name}.");
+                return;
+            }
+
+            var tachometers = AssistedTachometerGuard.ReadValues(readings);
+            if (_phase == Phase.Baseline)
+                _tachometers.ExpectAvailable(tachometers);
+            if (_tachometers.Check(tachometers, elapsed) is { } gap)
+            {
+                if (gap.Expired)
+                    Finish($"Tachometer signal '{gap.SensorId}' lost during pairing after 3 seconds.");
+                else
+                    _samples.Reset();
                 return;
             }
 
@@ -81,7 +98,7 @@ public sealed class AutoPairing
             if (_backend.GetDuty(fan.Id) != target)
                 _backend.SetDuty(fan.Id, target);
 
-            if (!_samples.Add(readings, seconds, out var medians))
+            if (!_samples.Add(tachometers, seconds, out var medians))
                 return;
             _samples.Reset();
 
@@ -157,14 +174,12 @@ public sealed class AutoPairing
 
     private sealed class PairingSamples
     {
-        private readonly Queue<(double At, Dictionary<string, double> Values)> _samples = new();
+        private readonly Queue<(double At, IReadOnlyDictionary<string, double> Values)> _samples = new();
         private double _seconds;
 
-        public bool Add(IReadOnlyList<SensorReading> readings, double seconds, out IReadOnlyDictionary<string, double> medians)
+        public bool Add(IReadOnlyDictionary<string, double> values, double seconds, out IReadOnlyDictionary<string, double> medians)
         {
             _seconds += seconds;
-            var values = readings.Where(sensor => sensor.Kind == SensorKind.FanSpeed && sensor.Value is double rpm && double.IsFinite(rpm))
-                .ToDictionary(sensor => sensor.Id, sensor => sensor.Value!.Value, StringComparer.Ordinal);
             _samples.Enqueue((_seconds, values));
             while (_samples.Count > 3 && _seconds - _samples.Peek().At > 1)
                 _samples.Dequeue();

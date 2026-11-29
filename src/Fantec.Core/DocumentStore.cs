@@ -17,7 +17,7 @@ public sealed class DocumentStore
 {
     private readonly string path;
     private readonly TimeProvider clock;
-    private readonly ProfileData initial;
+    private ProfileData initial;
     private readonly List<Journal> undo = [];
     private readonly List<Journal> redo = [];
     private Journal state;
@@ -51,6 +51,46 @@ public sealed class DocumentStore
     {
         var next = state with { Current = edit(Current) };
         return Commit(next);
+    }
+
+    internal void DiscoverFans(IReadOnlyList<BackendFan> detected)
+    {
+        var known = Current.Fans.Select(fan => fan.Id).ToHashSet();
+        var added = detected.Where(fan => known.Add(fan.Id)).ToArray();
+        if (added.Length == 0) return;
+
+        IReadOnlyList<Fan> Append(IReadOnlyList<Fan> fans)
+        {
+            var existing = fans.Select(fan => fan.Id).ToHashSet();
+            var order = fans.Count == 0 ? 0 : fans.Max(fan => fan.Order) + 1;
+            var additions = added.Where(fan => existing.Add(fan.Id)).Select(fan =>
+                new Fan { Id = fan.Id, Name = fan.Name, Role = fan.Role, Order = order++ }).ToArray();
+            return additions.Length == 0 ? fans : [.. fans, .. additions];
+        }
+
+        ProfileData UpdateProfile(ProfileData profile) => profile with { Fans = Append(profile.Fans) };
+
+        // Treat discovery as inventory, so loading an older profile or using undo keeps the new controls.
+        Journal UpdateJournal(Journal journal) => journal with
+        {
+            Current = journal.Current with { Fans = Append(journal.Current.Fans) },
+            Baseline = UpdateProfile(journal.Baseline),
+            Slots = journal.Slots.Select(slot => slot.Profile is { } profile
+                ? slot with { Profile = UpdateProfile(profile) } : slot).ToArray(),
+            LastUnsaved = journal.LastUnsaved is { } kept ? kept with { Profile = UpdateProfile(kept.Profile) } : null
+        };
+
+        var nextInitial = UpdateProfile(initial);
+        var nextUndo = undo.Select(UpdateJournal).ToArray();
+        var nextRedo = redo.Select(UpdateJournal).ToArray();
+        Commit(UpdateJournal(state), remember: false, alterHistory: () =>
+        {
+            initial = nextInitial;
+            undo.Clear();
+            undo.AddRange(nextUndo);
+            redo.Clear();
+            redo.AddRange(nextRedo);
+        });
     }
 
     public Document Dismiss() => Commit(state, remember: false, notice: false);

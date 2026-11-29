@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <ApplicationIcon>../../assets/fantec.ico</ApplicationIcon>
     <TargetFramework>net10.0</TargetFramework>
     <IsAotCompatible>true</IsAotCompatible>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Fantec.Backend.Tests" />
     <ProjectReference Include="../Fantec.Core/Fantec.Core.csproj" />
     <ProjectReference Include="../Fantec.Bios/Fantec.Bios.csproj" />
     <ProjectReference Include="../Fantec.Hardware.Transport/Fantec.Hardware.Transport.csproj" />

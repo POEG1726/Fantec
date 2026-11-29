@@ -138,6 +138,18 @@ internal sealed class LhmBackend : IDisposable
         }
     }
 
+    public HardwareReply RecoverControls(string[] ids)
+    {
+        lock (_gate)
+        {
+            // Mark the known controls as owned so Dispose retries any failed firmware reset.
+            foreach (var id in ids)
+                if (_controls.TryGetValue(id, out var sensor)) _owned[id] = sensor.Control;
+            RestoreOwned();
+            return State();
+        }
+    }
+
     public HardwareReply Restore()
     {
         lock (_gate)

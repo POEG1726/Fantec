@@ -9,7 +9,8 @@ public sealed class BatchCalibration
     private const double ParkDuty = 85;
     private readonly IControlBackend _backend;
     private readonly TimeProvider _clock;
-    private readonly double _temperatureLimit;
+    private readonly AssistedTemperatureGuard _temperature;
+    private readonly AssistedTachometerGuard _tachometers;
     private readonly Track[] _tracks;
     private readonly int _highDutyLimit;
     private readonly bool _synchronizeCoarseSweep;
@@ -18,16 +19,16 @@ public sealed class BatchCalibration
     private double _seconds;
     private bool _ownsSweep;
 
-    public BatchCalibration(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings, TimeProvider clock)
+    public BatchCalibration(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings, TimeProvider clock,
+        Action<SensorReading>? onIgnoredTemperature = null)
     {
         _backend = backend;
         _clock = clock;
-        _temperatureLimit = settings.CalibrationTemperatureLimit;
         _highDutyLimit = (fans.Count + 1) / 2;
         if (fans.Count == 0 || fans.Select(fan => fan.Id).Distinct(StringComparer.Ordinal).Count() != fans.Count)
             throw new FantecException(ErrorCode.Invalid, "Select one or more distinct fans.");
         if (!double.IsFinite(settings.PumpMinimumDuty) || settings.PumpMinimumDuty is < 0 or > 100 ||
-            !double.IsFinite(_temperatureLimit))
+            !double.IsFinite(settings.CalibrationTemperatureLimit))
             throw new FantecException(ErrorCode.Invalid, "Invalid pump minimum or calibration temperature limit.");
         if (fans.Any(fan => string.IsNullOrEmpty(fan.SpeedSensorId)) ||
             fans.Select(fan => fan.SpeedSensorId).Distinct(StringComparer.Ordinal).Count() != fans.Count)
@@ -49,6 +50,8 @@ public sealed class BatchCalibration
         // If safety roles overfill Falling, the high-duty allocator staggers its members.
         // Otherwise both groups advance together so their opposed steps cancel duty changes.
         _synchronizeCoarseSweep = protectedHigh == 0 && groups.Values.Count(group => group.FallsFirst) <= _highDutyLimit;
+        _temperature = new AssistedTemperatureGuard(backend.ReadSensors(), settings, "calibration", onIgnoredTemperature);
+        _tachometers = new AssistedTachometerGuard(fans.Select(fan => fan.SpeedSensorId!));
     }
 
     public bool IsRunning => _terminalPhase is null;
@@ -87,25 +90,35 @@ public sealed class BatchCalibration
         try
         {
             var seconds = elapsed.TotalSeconds;
-            _seconds += seconds;
             var readings = _backend.ReadSensors();
-            if (AssistedSafety.HotSensor(readings, _temperatureLimit) is { } hot)
+            if (_temperature.Read(readings) is { } hot)
             {
                 Finish(CalibrationPhase.Failed, $"Calibration temperature limit reached at {hot.Name}.");
                 return;
             }
 
+            var tachometers = AssistedTachometerGuard.ReadValues(readings);
+            if (_tachometers.Check(tachometers, elapsed) is { } gap)
+            {
+                if (gap.Expired)
+                {
+                    var fan = _tracks.First(track => track.Fan.SpeedSensorId == gap.SensorId).Fan;
+                    Finish(CalibrationPhase.Failed, $"Tachometer signal lost for {fan.Name} after 3 seconds.");
+                }
+                else
+                {
+                    foreach (var track in _tracks)
+                        track.InterruptSampling(tachometers.TryGetValue(track.Fan.SpeedSensorId!, out var rpm) ? rpm : null);
+                }
+
+                return;
+            }
+
+            _seconds += seconds;
             var coarseStep = CurrentCoarseStep();
             foreach (var track in _tracks)
             {
-                var rpm = readings.FirstOrDefault(s => s.Kind == SensorKind.FanSpeed && s.Id == track.Fan.SpeedSensorId)?.Value;
-                if (rpm is not double value || !double.IsFinite(value) || value < 0)
-                {
-                    Finish(CalibrationPhase.Failed, $"Tachometer signal lost for {track.Fan.Name}.");
-                    return;
-                }
-
-                var failure = track.Observe(value, seconds, coarseStep);
+                var failure = track.Observe(tachometers[track.Fan.SpeedSensorId!], seconds, coarseStep);
                 if (failure is not null)
                 {
                     Finish(CalibrationPhase.Failed, failure);
@@ -301,6 +314,12 @@ public sealed class BatchCalibration
 
         private bool Waiting(int? coarseStep) => coarseStep is not null && CoarseStep != coarseStep;
 
+        public void InterruptSampling(double? rpm)
+        {
+            Rpm = rpm;
+            _settling.Reset();
+        }
+
         public string? Observe(double rpm, double seconds, int? coarseStep)
         {
             Rpm = rpm;
@@ -431,30 +450,6 @@ public sealed class BatchCalibration
         }
 
         private static bool Spinning(double rpm) => rpm > 15;
-    }
-}
-
-internal static class AssistedSafety
-{
-    public static SensorReading? HotSensor(IReadOnlyList<SensorReading> readings, double limit) =>
-        readings.FirstOrDefault(sensor => sensor.Kind == SensorKind.Temperature && sensor.Value >= limit);
-
-    public static string? Restore(IControlBackend backend, IEnumerable<(string Id, double? Duty)> priorOutputs)
-    {
-        string? failure = null;
-        foreach (var (id, duty) in priorOutputs)
-        {
-            try
-            {
-                backend.SetDuty(id, duty);
-            }
-            catch (Exception error)
-            {
-                failure ??= $"Could not restore output '{id}': {error.Message}";
-            }
-        }
-
-        return failure;
     }
 }
 

@@ -211,6 +211,97 @@ public sealed class EngineTests
         Assert.Equal(FanStatus.Following, f.Rear().Status);
     }
 
+    [Fact]
+    public void DriftUsesBothCalibrationDirectionsInTheHysteresisBand()
+    {
+        using var f = new Fixture(demo: true);
+        f.Step(25);
+        var top = f.Engine.Snapshot.Fans.Single(fan => fan.Id == "top");
+        Assert.Equal(31, top.Duty);
+        Assert.True(top.Rpm > 0);
+        Assert.DoesNotContain(f.Engine.Events(100), e => e.TargetId == "top" && e.Message.Contains("calibrated speed"));
+
+        f.Engine.Store.Edit(doc => doc with
+        {
+            Fans = doc.Fans.Select(fan => fan.Id == "top" ? fan with
+            {
+                Calibration = fan.Calibration! with { Rising = [new(31, 1500)], Falling = [new(31, 1700)] }
+            } : fan).ToArray()
+        });
+        f.Step(25);
+        Assert.Single(f.Engine.Events(100), e => e.TargetId == "top" && e.Message.Contains("calibrated speed"));
+    }
+
+    [Fact]
+    public void DiscoveryKeepsMissingControlsAndDoesNotChangeDraftOrHistoryState()
+    {
+        using var f = new Fixture();
+        f.Engine.Store.SaveSlot(0);
+        var backend = new InventorySimulator(f.Backend)
+        {
+            Detected = [.. f.Backend.Fans.Where(fan => fan.Id != "rear"), new("new.startup", "New startup fan", FanRole.Case)]
+        };
+
+        var engine = new ControlEngine(backend, f.Directory, f.Backend.CreateDocument(), f.Clock);
+        Assert.Contains(engine.Document.Fans, fan => fan.Id == "rear");
+        Assert.Contains(engine.Document.Fans, fan => fan.Id == "new.startup" && !fan.Enabled);
+        Assert.False(engine.Document.HasUnsavedChanges);
+        Assert.False(engine.Document.CanUndo);
+
+        engine.Store.Edit(doc => doc with
+        {
+            Fans = doc.Fans.Select(fan => fan.Id == "rear" ? fan with { Name = "Edited" } : fan).ToArray()
+        });
+        engine.Store.Undo();
+        var before = engine.Document.Revision;
+        backend.Detected = [.. backend.Detected, new("new.refresh", "New refreshed fan", FanRole.Case)];
+        engine.InvalidateSensors();
+        Assert.Equal(before + 1, engine.Document.Revision);
+        Assert.False(engine.Document.HasUnsavedChanges);
+        Assert.False(engine.Document.CanUndo);
+        Assert.True(engine.Document.CanRedo);
+
+        engine.Store.Redo();
+        Assert.Contains(engine.Document.Fans, fan => fan.Id == "rear" && fan.Name == "Edited");
+        Assert.Contains(engine.Document.Fans, fan => fan.Id == "new.refresh");
+        engine.LoadSlot(0);
+        Assert.False(engine.Document.HasUnsavedChanges);
+        Assert.Contains(f.Reopen().Current.Fans, fan => fan.Id == "new.refresh");
+    }
+
+    [Fact]
+    public void AssistedTemperatureExclusionsReachTheEventLog()
+    {
+        using var f = new Fixture(demo: true);
+        var backend = new InventorySimulator(f.Backend);
+        var engine = new ControlEngine(backend, f.Directory, f.Backend.CreateDocument(), f.Clock);
+        engine.StartCalibration(["top"]);
+        engine.CancelCalibration();
+        engine.StartPairing(["top"]);
+        engine.CancelPairing();
+        var ignored = engine.Events(100).Where(e => e.TargetId == "temp.floating").ToArray();
+        Assert.Equal(2, ignored.Length);
+        Assert.Contains(ignored, e => e.Message.Contains("calibration"));
+        Assert.Contains(ignored, e => e.Message.Contains("pairing"));
+    }
+
+    private sealed class InventorySimulator(SimulatorBackend backend) : IControlBackend
+    {
+        public bool Simulated => true;
+        public IReadOnlyList<BackendFan> Detected { get; set; } = backend.Fans;
+        public IReadOnlyList<BackendFan> Fans => Detected;
+        public IReadOnlyList<SensorReading> ReadSensors() =>
+        [
+            .. backend.ReadSensors(),
+            new() { Id = "temp.floating", Name = "Floating input", Group = "Motherboard", Value = 127 }
+        ];
+        public double? GetDuty(string fanId) => backend.Fans.Any(fan => fan.Id == fanId) ? backend.GetDuty(fanId) : null;
+        public double GetEffectiveDuty(string fanId) => backend.GetEffectiveDuty(fanId);
+        public void SetDuty(string fanId, double? duty) => backend.SetDuty(fanId, duty);
+        public void Advance(TimeSpan elapsed) => backend.Advance(elapsed);
+        public void Restore() => backend.Restore();
+    }
+
     private sealed class Fixture : IDisposable
     {
         public string Directory { get; } = Path.Combine(Path.GetTempPath(), "fantec-test-" + Guid.NewGuid().ToString("N"));
@@ -218,10 +309,10 @@ public sealed class EngineTests
         public SimulatorBackend Backend { get; }
         public ControlEngine Engine { get; }
 
-        public Fixture()
+        public Fixture(bool demo = false)
         {
             Backend = new SimulatorBackend(Clock);
-            Engine = new ControlEngine(Backend, Directory, Backend.CreateDocument(), Clock, name => name == "game.exe");
+            Engine = new ControlEngine(Backend, Directory, Backend.CreateDocument(demo), Clock, name => name == "game.exe");
         }
 
         public DocumentStore Reopen() => new(Directory, Backend.CreateDocument(), Clock);

@@ -1,3 +1,8 @@
+using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
 using System.Diagnostics;
 using System.Text.Json;
 using Fantec.Client;
@@ -6,6 +11,7 @@ using Xunit;
 
 namespace Fantec.Backend.Tests;
 
+[SupportedOSPlatform("windows")]
 public sealed class PipeTests
 {
     private const string Initialize = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""";
@@ -35,6 +41,7 @@ public sealed class PipeTests
                 var exported = Path.Combine(data, "export.json");
                 await CliAsync(pipe, ct, "--json", "export-file", exported);
                 Assert.True(File.Exists(exported));
+                await VerifyInteractiveAclAndAnonymousImpersonationAsync(pipe, data, exported, ct);
                 await CliAsync(pipe, ct, "--json", "-c", exported);
                 await CliAsync(pipe, ct, "--json", "-r");
 
@@ -100,8 +107,76 @@ public sealed class PipeTests
         finally { Directory.Delete(data, recursive: true); }
     }
 
+    [Fact]
+    public async Task RefusedStartupReturnsNonZeroAndWritesBoundedServiceErrorLog()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var pipe = "fantec-start-failure-" + Guid.NewGuid().ToString("N");
+        var data = Path.Combine(Path.GetTempPath(), pipe);
+        Directory.CreateDirectory(data);
+        try
+        {
+            var log = Path.Combine(data, "service-error.log");
+            File.WriteAllBytes(log, new byte[64 * 1024]);
+            using (var lease = new FileStream(Path.Combine(data, "service.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None))
+            using (var child = StartService(pipe, data))
+            {
+                await child.Process.WaitForExitAsync(timeout.Token);
+                Assert.Equal(1, child.Process.ExitCode);
+            }
+            Assert.InRange(new FileInfo(log).Length, 1, 64 * 1024);
+            Assert.Contains("service.lock", File.ReadAllText(log), StringComparison.OrdinalIgnoreCase);
+        }
+        finally { Directory.Delete(data, recursive: true); }
+    }
+
+    private static async Task VerifyInteractiveAclAndAnonymousImpersonationAsync(string pipe, string data, string exported,
+        CancellationToken ct)
+    {
+        var interactive = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        using (var inspector = new NamedPipeClientStream(".", pipe, PipeDirection.InOut,
+            PipeOptions.Asynchronous, TokenImpersonationLevel.Identification))
+        {
+            await inspector.ConnectAsync(ct);
+            var rules = inspector.GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier));
+            Assert.Contains(rules.OfType<PipeAccessRule>(), rule => rule.IdentityReference.Equals(interactive)
+                && rule.AccessControlType == AccessControlType.Allow
+                && (rule.PipeAccessRights & PipeAccessRights.ReadWrite) == PipeAccessRights.ReadWrite
+                && (rule.PipeAccessRights & PipeAccessRights.ChangePermissions) == 0);
+            Assert.Contains(rules.OfType<PipeAccessRule>(), rule => rule.IdentityReference.Equals(admins)
+                && rule.PipeAccessRights == PipeAccessRights.FullControl);
+        }
+
+        using var anonymous = new NamedPipeClientStream(".", pipe, PipeDirection.InOut,
+            PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
+        await anonymous.ConnectAsync(ct);
+        using var reader = new StreamReader(anonymous, Encoding.UTF8, leaveOpen: true);
+        using var writer = new StreamWriter(anonymous, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+
+        async Task<PipeMessage> SendAsync(long id, string method, PipeArguments args)
+        {
+            var request = new PipeRequest(id, method, FantecJsonContext.Element(args));
+            await writer.WriteLineAsync(JsonSerializer.Serialize(request, FantecJsonContext.Type<PipeRequest>()).AsMemory(), ct);
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                var reply = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeMessage>());
+                if (reply?.Id == id) return reply;
+            }
+            throw new IOException("The service closed the anonymous test pipe.");
+        }
+
+        Assert.Null((await SendAsync(0, "hello", new() { Kind = ClientKind.Cli })).Error);
+        Assert.Null((await SendAsync(1, "getDocument", new())).Error);
+        var target = Path.Combine(data, "anonymous-export.json");
+        Assert.NotNull((await SendAsync(2, "exportFile", new() { Path = target })).Error);
+        Assert.False(File.Exists(target));
+        Assert.NotNull((await SendAsync(3, "importFile", new() { Path = exported })).Error);
+    }
+
     private static Child StartService(string pipe, string data) => Child.Start("Fantec.Service", "Fantec.Service",
-        ["--simulate", "--demo", "--data-dir", data, "--pipe", pipe, "--fast", "4"]);
+        ["--simulate", "--demo", "--data-dir", data, "--pipe", pipe, "--fast", "4", "--user-sid", "S-1-5-4"]);
 
     private static async Task<JsonElement> CliAsync(string pipe, CancellationToken ct, params string[] args)
     {

@@ -8,7 +8,7 @@ Goals: low resident footprint, clean, easy. UI language: English. Target: deskto
 - **No hardware access.** Nothing that is run, tested or started by default may read or write hardware: no
   LibreHardwareMonitor open, no PawnIO, no firmware variable call, no WMI sensor query. The default and only backend
   exercised is the simulator. Hardware backends are written and compiled but never executed.
-- Do not read or copy `D:\MyProj\FanWorkbench`. It is a separate project.
+- Keep the separate FanWorkbench project outside this work.
 - Fantec.Hardware and firmware writes require an explicit opt-in at run time (`--hardware`), default off.
 
 ## Approaches considered
@@ -106,7 +106,7 @@ Goal: as fast as possible while accurate, never all fans loud at once.
 
 ## BIOS export: MSI MPG B850M EDGE TI MAX WIFI (MS-7E92), BIOS 1.A33
 
-Established by offline static analysis only (source: `D:\MyProj\B850M_BIOS_RE\research\msi_b850m_edge_ti_max_7E92v1A33`):
+Established by offline static analysis. The checked-in field inventory records the source evidence:
 
 - Fan settings live in NVRAM variable `HwmSetupData`, GUID `B4B6D1E7-039D-4CEF-8742-BA34DA443ECE`, size `0x3B4`.
   All 293 fields: `docs/research/msi-7e92-1a33-hwmsetupdata.json`.

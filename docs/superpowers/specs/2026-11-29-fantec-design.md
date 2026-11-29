@@ -99,6 +99,11 @@ Goal: as fast as possible while accurate, never all fans loud at once.
 - Initial targets are ramped, not jumped (max 20 %/s).
 - Coarse 10 % steps, then refine only where needed: around start, stop and non-linear spots (≥ 2 % resolution).
 - Settling is adaptive: regress RPM over a sliding window; settled when slope < 1 %/s for 1 s, else up to 8 s. No fixed waits.
+- With duty readback, calibration and pairing wait for the output to reach the command within 0.5 percentage points
+  before taking settled RPM samples. Calibration stores the measured duty on the RPM axis. Headers with a known slow
+  output ramp can receive the new target in one command and use their own ramp. The simulator includes direct headers
+  and headers with a 4.5-second command delay and a 5 percentage-point-per-second ramp. Wait budgets account for this
+  delay and travel time. Backends without duty readback continue to sample against the command.
 - Use the median of at least three fresh tach readings per point. Repeat once when their spread exceeds 3 %.
   The simulator refreshes once per second and reports integer RPM from two pulses per revolution, using a 1 MHz
   timer and small seeded timing jitter.

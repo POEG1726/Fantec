@@ -35,9 +35,10 @@ internal static class HumanOutput
         if (snapshot.Fans.Count > 0)
         {
             text.AppendLine();
-            text.AppendLine($"{"Fan (ID)",-30} {"RPM",8} {"Applied",8} {"Target",8}  Status");
+            text.AppendLine($"{"Fan (ID)",-30} {"RPM",8} {"Applied",8} {"Actual",8} {"Target",8}  Status");
             foreach (var fan in snapshot.Fans)
-                text.AppendLine($"{Label(fan.Id),-30} {Value(fan.Rpm),8} {Value(fan.Duty, "%"),8} {Value(fan.Target, "%"),8}  {fan.Status}");
+                text.AppendLine($"{Label(fan.Id),-30} {Value(fan.Rpm),8} {Value(fan.Duty, "%"),8} "
+                    + $"{Value(fan.Actual, "%"),8} {Value(fan.Target, "%"),8}  {fan.Status}");
         }
         foreach (var group in snapshot.Sensors.GroupBy(sensor => sensor.Group))
         {

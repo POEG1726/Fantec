@@ -14,6 +14,8 @@ public sealed class ControlEngine
     private readonly Dictionary<string, OperatingState> fans = new();
     private readonly Dictionary<string, TimedDuty> overrides = new();
     private readonly HashSet<CriticalRule> critical = new();
+    private readonly HashSet<string> seenControls = [];
+    private readonly Dictionary<string, DateTimeOffset> discoveryWindows = [];
     private IReadOnlyList<SensorReading> rawSensors = [];
     private IReadOnlyList<SensorReading> storage = [];
     private DateTimeOffset nextStorage;
@@ -37,6 +39,7 @@ public sealed class ControlEngine
         events = new EventJournal(dataDirectory);
         lastControl = started = clock.GetUtcNow();
         lastDocument = Store.Current;
+        seenControls.UnionWith(Store.KnownControlIds);
         RefreshSensors();
         Publish(started, sensors.Evaluate(rawSensors, Document, started));
     }
@@ -46,6 +49,7 @@ public sealed class ControlEngine
     public Snapshot Snapshot { get; private set; } = new();
     public IReadOnlyList<SensorReading> RawSensors => rawSensors;
     public bool Paused { get; private set; }
+    public bool DiscoveringTachometers => discoveryWindows.Count != 0;
     public bool AssistedWorkRunning => calibration?.IsRunning == true || pairing?.IsRunning == true;
     public event Action<Document>? DocumentChanged;
     public event Action<Snapshot>? SnapshotReceived;
@@ -110,11 +114,15 @@ public sealed class ControlEngine
         Publish(now, readings, assisted);
     }
 
-    public void RefreshSensors()
+    public void RefreshSensors() => ReadSensors(force: false);
+
+    private void ReadSensors(bool force)
     {
-        var readings = backend.ReadSensors();
-        Store.DiscoverFans(backend.Fans);
+        var readings = force ? backend.RefreshSensors() : backend.ReadSensors();
         var now = clock.GetUtcNow();
+        var pairs = DiscoveryPairs(readings, now);
+        Store.DiscoverFans(backend.Fans, pairs);
+        foreach (var warning in backend.DrainWarnings()) Log(EventLevel.Warning, warning);
         if (now >= nextStorage)
         {
             storage = Document.Settings.ExcludeUsbStorage
@@ -125,13 +133,40 @@ public sealed class ControlEngine
         rawSensors = readings.Where(x => !IsStorage(x)).Concat(storage).ToArray();
     }
 
+    private Dictionary<string, string> DiscoveryPairs(IReadOnlyList<SensorReading> readings, DateTimeOffset now)
+    {
+        var pairs = new Dictionary<string, string>();
+        if (!backend.PairOnDiscovery) return pairs;
+
+        var controls = backend.Fans;
+        var assigned = Document.Fans.Select(fan => fan.SpeedSensorId).OfType<string>().ToHashSet();
+        var positive = readings.Where(sensor => sensor.Kind == SensorKind.FanSpeed && sensor.Value is > 0 and var rpm && double.IsFinite(rpm))
+            .Select(sensor => sensor.Id).ToHashSet();
+        var uniqueTachs = controls.Where(fan => fan.SpeedSensorId is not null)
+            .GroupBy(fan => fan.SpeedSensorId!).Where(group => group.Count() == 1).Select(group => group.Key).ToHashSet();
+
+        foreach (var fan in controls)
+        {
+            if (seenControls.Add(fan.Id) && fan.SpeedSensorId is not null) discoveryWindows[fan.Id] = now.AddSeconds(5);
+            if (!discoveryWindows.TryGetValue(fan.Id, out var until) || now > until ||
+                fan.SpeedSensorId is not { } tach || !uniqueTachs.Contains(tach) || assigned.Contains(tach)) continue;
+            if (fan.Role != FanRole.Gpu && !positive.Contains(tach)) continue;
+            pairs[fan.Id] = tach;
+            assigned.Add(tach);
+            discoveryWindows.Remove(fan.Id);
+        }
+        foreach (var id in discoveryWindows.Where(window => now > window.Value).Select(window => window.Key).ToArray())
+            discoveryWindows.Remove(id);
+        return pairs;
+    }
+
     private static bool IsStorage(SensorReading reading) =>
         reading.Group.Equals("Storage", StringComparison.OrdinalIgnoreCase);
 
     public void InvalidateSensors()
     {
         nextStorage = default;
-        RefreshSensors();
+        ReadSensors(force: true);
     }
 
     public void ResetMinMax() => sensors.ResetMinMax();
@@ -206,7 +241,9 @@ public sealed class ControlEngine
         var fan = requested with { Name = DocumentValidation.Nickname(requested.Name), SystemName = current.SystemName };
         if ((current.Role == FanRole.Pump) != (fan.Role == FanRole.Pump))
             fan = fan with { Calibration = null, StartDuty = 0, StopDuty = 0 };
-        return Store.Edit(doc => doc with { Fans = doc.Fans.Select(x => x.Id == fan.Id ? fan : x).ToArray() });
+        var changed = Store.Edit(doc => doc with { Fans = doc.Fans.Select(x => x.Id == fan.Id ? fan : x).ToArray() });
+        discoveryWindows.Remove(fan.Id);
+        return changed;
     }
 
     public void StartCalibration(IReadOnlyList<string> fanIds)
@@ -315,6 +352,9 @@ public sealed class ControlEngine
 
     private void OnDocumentChanged(Document doc)
     {
+        seenControls.UnionWith(doc.Fans.Select(fan => fan.Id));
+        if (discoveryWindows.Count > 0)
+            foreach (var fan in doc.Fans.Where(fan => fan.SpeedSensorId is not null)) discoveryWindows.Remove(fan.Id);
         if (!ReferenceEquals(lastDocument?.Curves, doc.Curves) || !ReferenceEquals(lastDocument?.Fans, doc.Fans)) curves.Reset();
         if (!ReferenceEquals(lastDocument?.CustomSensors, doc.CustomSensors)) sensors.ResetCustomState();
         if (!ReferenceEquals(lastDocument?.Settings, doc.Settings)) nextStorage = default;
@@ -352,7 +392,7 @@ public sealed class ControlEngine
         var read = readings.ToDictionary(x => x.Id);
         var definitions = doc.Curves.ToDictionary(x => x.Id);
         var configured = doc.Fans.ToDictionary(x => x.Id);
-        var installed = backend.Fans.Select(x => x.Id).ToHashSet();
+        var installed = backend.Fans.ToDictionary(x => x.Id);
         var curveReadings = new Dictionary<string, CurveReading>();
         var fanReadings = new Dictionary<string, FanReading>();
         var visitedCurves = new HashSet<string>();
@@ -374,7 +414,7 @@ public sealed class ControlEngine
                 if (fanId is null || !configured.TryGetValue(fanId, out var fan)) return double.NaN;
                 var followed = ReadFan(fan);
                 return syncUnit == CurveUnit.Rpm ? followed.Rpm ?? double.NaN
-                    : followed.Duty ?? (installed.Contains(fan.Id) ? backend.GetEffectiveDuty(fan.Id) : double.NaN);
+                    : followed.Duty ?? (installed.ContainsKey(fan.Id) ? backend.GetEffectiveDuty(fan.Id) : double.NaN);
             });
             visitedCurves.Remove(id);
             curveReadings[id] = new CurveReading { Id = id, Input = input, Output = ControlMath.Finite(value) };
@@ -385,12 +425,13 @@ public sealed class ControlEngine
         {
             if (fanReadings.TryGetValue(fan.Id, out var known)) return known;
             var rpm = fan.SpeedSensorId is { } speed ? read.GetValueOrDefault(speed)?.Value : null;
+            var actual = installed.ContainsKey(fan.Id) ? backend.GetActualDuty(fan.Id) : null;
             var reading = new FanReading
             {
-                Id = fan.Id, Rpm = rpm, Status = FanStatus.Firmware,
+                Id = fan.Id, Rpm = rpm, Status = FanStatus.Firmware, Actual = actual,
                 InHiddenGroup = fan.Hidden || (doc.Settings.HideUnpaired && fan.SpeedSensorId is null)
             };
-            if (!installed.Contains(fan.Id))
+            if (!installed.TryGetValue(fan.Id, out var control))
             {
                 fanReadings[fan.Id] = reading;
                 return reading;
@@ -405,14 +446,18 @@ public sealed class ControlEngine
             else if (firmware || (boost is null && overrideDuty is null &&
                 (!fan.Enabled || (!criticalNow && fan.ManualDuty is null && string.IsNullOrEmpty(fan.CurveId)))))
             {
-                if (duty is not null) backend.SetDuty(fan.Id, null);
-                fans.Remove(fan.Id);
+                if (duty is not null)
+                {
+                    if (!TrySetDuty(fan, null))
+                        reading = reading with { Duty = duty, Status = FanStatus.ControlFailed };
+                }
+                if (reading.Status == FanStatus.Firmware) fans.Remove(fan.Id);
             }
             else
             {
                 var state = fans.GetValueOrDefault(fan.Id);
                 if (state is null) fans[fan.Id] = state = new();
-                var previous = duty ?? backend.GetEffectiveDuty(fan.Id);
+                var previous = duty ?? actual ?? backend.GetEffectiveDuty(fan.Id);
                 var status = FanStatus.Following;
                 double value;
                 if (criticalNow) { value = 100; status = FanStatus.Critical; }
@@ -434,16 +479,20 @@ public sealed class ControlEngine
                     Math.Min(100, previous + fan.StepUp * settle));
                 applied = Math.Max(applied, pumpFloor);
 
-                if (rpm == 0 && applied > 0 && applied >= fan.StartDuty)
+                if (rpm == 0 && applied > 0 && applied >= fan.StartDuty && !backend.ControlFailed(fan.Id))
                 {
-                    state.StoppedSince ??= now;
-                    if ((now - state.StoppedSince.Value).TotalSeconds >= 5 && !direct)
+                    if (state.StoppedSince is null)
+                    {
+                        state.StoppedSince = now;
+                        state.StallWait = StallWait(control, actual, applied, fan.StartDuty);
+                    }
+                    if ((now - state.StoppedSince.Value).TotalSeconds >= state.StallWait && !direct)
                     {
                         applied = 100;
                         target = 100;
                         status = FanStatus.Stalled;
                     }
-                    if ((now - state.StoppedSince.Value).TotalSeconds >= 5 && !state.StallAlerted)
+                    if ((now - state.StoppedSince.Value).TotalSeconds >= state.StallWait && !state.StallAlerted)
                     {
                         state.StallAlerted = true;
                         Log(EventLevel.Error, $"Fan '{fan.DisplayName}' has stalled.", fan.Id);
@@ -455,10 +504,16 @@ public sealed class ControlEngine
                     state.StallAlerted = false;
                 }
 
-                CheckDrift(fan, state, previous, applied, rpm, now);
-                if (duty != applied) backend.SetDuty(fan.Id, applied);
-                reading = reading with { Duty = applied, Target = target, Status = status };
+                CheckDrift(fan, state, state.LastActual ?? previous, actual ?? applied, rpm, now);
+                state.LastActual = actual;
+                var accepted = duty == applied || TrySetDuty(fan, applied);
+                reading = reading with
+                {
+                    Duty = accepted ? applied : duty, Target = target,
+                    Status = accepted ? status : FanStatus.ControlFailed
+                };
             }
+            if (backend.ControlFailed(fan.Id)) reading = reading with { Status = FanStatus.ControlFailed };
             visitedFans.Remove(fan.Id);
             fanReadings[fan.Id] = reading;
             return reading;
@@ -482,6 +537,34 @@ public sealed class ControlEngine
         SnapshotReceived?.Invoke(Snapshot);
     }
 
+    private bool TrySetDuty(Fan fan, double? duty)
+    {
+        if (!fans.TryGetValue(fan.Id, out var state)) fans[fan.Id] = state = new();
+        try
+        {
+            backend.SetDuty(fan.Id, duty);
+            state.CommandFailed = false;
+            return true;
+        }
+        catch (FanControlException error)
+        {
+            if (!state.CommandFailed) Log(EventLevel.Warning, $"Fan '{fan.DisplayName}' control failed. {error.Message}", fan.Id);
+            state.CommandFailed = true;
+            return false;
+        }
+    }
+
+    private static double StallWait(BackendFan control, double? actual, double command, double startDuty)
+    {
+        if (actual is not { } observed) return 5;
+        var threshold = startDuty > 0 ? startDuty : Math.Max(command, 1);
+        if (observed >= threshold) return 5;
+        var delay = control.OutputDelaySeconds.GetValueOrDefault();
+        var ramp = control.OutputRampPercentPerSecond is > 0 and var speed
+            ? Math.Max(0, Math.Min(threshold, command) - observed) / speed : 0;
+        return 5 + Math.Clamp(delay + ramp, 0, 30);
+    }
+
     private double EffectiveDuty(string id) => backend.Fans.Any(fan => fan.Id == id) ? backend.GetEffectiveDuty(id) : double.NaN;
 
     private bool EvaluateCritical(Settings settings, Dictionary<string, SensorReading> readings)
@@ -492,7 +575,7 @@ public sealed class ControlEngine
         {
             if (readings.GetValueOrDefault(rule.SensorId)?.Value is not { } temperature) continue;
             if (temperature >= rule.Temperature && critical.Add(rule))
-                Log(EventLevel.Warning, $"Critical temperature reached ({temperature:F1} °C).", rule.SensorId);
+                Log(EventLevel.Warning, $"Critical temperature reached ({temperature:F1} Ã‚Â°C).", rule.SensorId);
             else if (temperature <= rule.Temperature - 5 && critical.Remove(rule))
                 Log(EventLevel.Info, "Critical temperature override cleared.", rule.SensorId);
         }
@@ -582,6 +665,9 @@ public sealed class ControlEngine
     private sealed class OperatingState
     {
         public DateTimeOffset? KickSince;
+        public double? LastActual;
+        public double StallWait;
+        public bool CommandFailed;
         public DateTimeOffset? StoppedSince;
         public DateTimeOffset? DriftSince;
         public bool StallAlerted;

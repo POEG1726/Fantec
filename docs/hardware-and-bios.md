@@ -4,6 +4,12 @@ The console service defaults to the simulator. The installed Windows service exp
 
 The hardware host releases its controls on shutdown, pipe EOF, or an eight-second heartbeat timeout. It releases controls before suspend and resumes heartbeat monitoring after wake. If communication fails after controls were acquired, the service closes the original pipe and waits for the child to exit. It can then use a fresh hardware host to request firmware defaults only for the acquired controls. A failed recovery is logged. Restoration depends on the driver and device accepting the command. The hardware and firmware paths were verified by compilation.
 
+The managed host pins LibreHardwareMonitor `0.9.7-pre785`. Its NCT6687DR path controls mapped headers through the chip's direct PWM command and manual-mode bit in the same upstream configuration transaction. Existing firmware curves are left in place. Fantec excludes unmapped controls and displays the actual duty from LibreHardwareMonitor's control sensor.
+
+For NCT6683D, NCT6686D, NCT6687D and NCT6687DR, Fantec checks the upstream build and private capture and restore members. It asks LibreHardwareMonitor to capture a header's original mode and command before the first write. The host flushes this backup to `nct-fan-restore.json` in the data directory, keyed by boot identity, chip and channel. A restart in the same boot reuses the backup and releases headers the service no longer controls. A new boot discards old entries. Each restore attempt re-primes the saved values in LibreHardwareMonitor, then checks mode and command through the same capture path before clearing the disk entry.
+
+On these verified controls, Fantec observes the actual duty after six seconds. It attempts two resends if the output neither approaches nor matches the command, and logs a failure once if the output still does not follow. Other control sources continue using the ordinary LibreHardwareMonitor API. A reflection mismatch is reported and uses the ordinary API when there is no outstanding backup for the channel. When a backup cannot be saved or its identity cannot be established, the Nuvoton channel stays read-only.
+
 The installer uses the standard Unicode NSIS bootstrap and installs the x64 payload using the 64-bit registry and Program Files directory. A normal installation or upgrade registers and starts the service. If it cannot start, setup preserves the installation and shows the failure. The finish page links to the separate PawnIO driver and offers to open Fantec as the desktop user. Build with `build/package.ps1`. Use `-SkipInstaller` for a portable-only build or `/NOSERVICE` when installing without service and tray startup registration. [PawnIO](https://pawnio.eu/)
 
 Calibration and pairing refuse to start when a visible CPU or GPU sensor is already at the temperature limit. They ignore hidden sensors and log initially hot inputs from other groups. If an expected tachometer reading goes missing during either operation, duty holds while the operation waits up to three seconds for the signal.
@@ -13,6 +19,10 @@ Fan labels come from LibreHardwareMonitor's control sensors. Fantec strips a tra
 The Pump role imposes the configured minimum duty when Fantec controls the output. A fan attached to a pump header can use the Case role to remove that protection. Switching to or from Pump clears the prior calibration and start and stop thresholds.
 
 Hardware storage sensors update at the configured interval. The host excludes USB and UASP storage from periodic reads when `ExcludeUsbStorage` is enabled, and skips periodic storage reads when the Storage source group is disabled. LibreHardwareMonitor still discovers storage devices to classify them.
+
+Fan readings distinguish the command from the observed output. The service uses an observed duty to start a takeover, including when the previous controller was the firmware. Discovery can pair a new control with its unique same-device, same-index tachometer if it spins during the first five seconds or belongs to a GPU. Existing pairing choices stay in effect.
+
+The helper opens enabled sensor groups and keeps hardware needed by curves, critical rules, pins, tray tiles, or controlled fans at full rate. Interactive clients, assisted operations, and tachometer discovery request full-rate readings. Other sensor groups use a ten-second idle interval. Storage keeps its configured interval. The helper uses workstation GC with background collection and tiered PGO disabled, memory conservation level 7, and one compacting collection and working-set trim after discovery. Hardware memory and CPU measurements require a desktop run.
 
 ## MS-7E92 BIOS 1.A33 and 5.A12
 

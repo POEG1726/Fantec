@@ -15,13 +15,14 @@ public sealed record SensorReading
     public double? Max { get; init; }
 }
 
-public enum FanStatus { Firmware, Following, Manual, Override, Boost, Critical, Calibrating, SensorMissing, Stalled }
+public enum FanStatus { Firmware, Following, Manual, Override, Boost, Critical, Calibrating, SensorMissing, Stalled, ControlFailed }
 
 public sealed record FanReading
 {
     public required string Id { get; init; }
     public double? Rpm { get; init; }
-    public double? Duty { get; init; }                // applied duty
+    public double? Duty { get; init; }                // commanded duty
+    public double? Actual { get; init; }              // observed output, including firmware control
     public double? Target { get; init; }              // before step limiting
     public FanStatus Status { get; init; }
     public bool InHiddenGroup { get; init; }

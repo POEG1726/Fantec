@@ -7,7 +7,7 @@ namespace Fantec.Core;
 internal sealed record StoredSlot(int Index, string Name, DateTimeOffset? SavedAt = null, ProfileData? Profile = null);
 internal sealed record KeptProfile(ProfileData Profile, DateTimeOffset When);
 internal sealed record Journal(Document Current, ProfileData Baseline, IReadOnlyList<StoredSlot> Slots,
-    KeptProfile? LastUnsaved, bool ProfileRulesSuspended = false);
+    KeptProfile? LastUnsaved, bool ProfileRulesSuspended = false, IReadOnlyList<string>? KnownControls = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(Journal))]
@@ -45,6 +45,10 @@ public sealed class DocumentStore
 
     public Document Current => state.Current;
     public bool ProfileRulesSuspended => state.ProfileRulesSuspended;
+    internal IEnumerable<string> KnownControlIds => state.KnownControls ??
+        state.Slots.Select(slot => slot.Profile).Append(state.LastUnsaved?.Profile).Append(state.Baseline)
+            .OfType<ProfileData>().SelectMany(profile => profile.Fans)
+            .Concat(Current.Fans).Select(fan => fan.Id).Distinct();
     public event Action<Document>? Changed;
 
     public Document Edit(Func<Document, Document> edit)
@@ -53,7 +57,14 @@ public sealed class DocumentStore
         return Commit(next);
     }
 
-    internal void DiscoverFans(IReadOnlyList<BackendFan> detected)
+    public static Document? ReadStartupDocument(string dataDirectory)
+    {
+        var journal = Read(Path.Combine(dataDirectory, "draft.json")) ?? Read(Path.Combine(dataDirectory, "draft.json.bak"));
+        return journal is null || journal.Current.Settings.RestoreDraftOnStart
+            ? journal?.Current : WithProfile(journal.Current, journal.Baseline);
+    }
+
+    internal void DiscoverFans(IReadOnlyList<BackendFan> detected, IReadOnlyDictionary<string, string> pairs)
     {
         var controls = detected.DistinctBy(fan => fan.Id).ToDictionary(fan => fan.Id);
         IReadOnlyList<Fan> UpdateFans(IReadOnlyList<Fan> fans)
@@ -63,8 +74,9 @@ public sealed class DocumentStore
                 if (!controls.TryGetValue(fan.Id, out var control)) return fan;
                 var name = fan.Name.Trim();
                 if (fan.SystemName.Length == 0 && name.Equals(control.Name, StringComparison.Ordinal)) name = "";
-                return fan.SystemName == control.Name && fan.Name == name
-                    ? fan : fan with { Name = name, SystemName = control.Name };
+                var speed = fan.SpeedSensorId ?? pairs.GetValueOrDefault(fan.Id);
+                return fan.SystemName == control.Name && fan.Name == name && fan.SpeedSensorId == speed
+                    ? fan : fan with { Name = name, SystemName = control.Name, SpeedSensorId = speed };
             }).ToArray();
             var present = fans.Select(fan => fan.Id).ToHashSet();
             long order = fans.Count == 0 ? 0 : (long)fans.Max(fan => fan.Order) + 1;
@@ -72,7 +84,7 @@ public sealed class DocumentStore
                 new Fan
                 {
                     Id = control.Id, Name = "", SystemName = control.Name, Role = control.Role,
-                    Order = (int)Math.Min(order++, int.MaxValue)
+                    SpeedSensorId = pairs.GetValueOrDefault(control.Id), Order = (int)Math.Min(order++, int.MaxValue)
                 }).ToArray();
             if (additions.Length != 0) return [.. updated, .. additions];
             return updated.SequenceEqual(fans) ? fans : updated;
@@ -281,6 +293,7 @@ public sealed class DocumentStore
         DocumentValidation.Validate(next.Current);
         next = next with
         {
+            KnownControls = KnownControlIds.Concat(next.Current.Fans.Select(fan => fan.Id)).Distinct().ToArray(),
             Current = Decorate(next, notice ?? Current.RestoredDraft) with
             {
                 Revision = checked(Current.Revision + 1),

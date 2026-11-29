@@ -80,13 +80,15 @@ public static class BiosPanel
     {
         IReadOnlyList<BiosTarget> targets = [];
         if (!await session.RunAsync(async () => targets = await session.Client.GetBiosTargetsAsync()) || targets.Count == 0) return;
-        var target = targets[0];
+        var detected = targets.FirstOrDefault(IsThisPc);
+        var target = detected ?? targets[0];      // every target has the same headers, so a change keeps the assignments
         var assignments = new Dictionary<string, (string? Fan, string Source)>();
         string? baseImage = null;
         BiosPlan? plan = null;
 
         var stack = new StackPanel { Spacing = 8, Width = 620 };
-        stack.Children.Add(FormRow.Note($"{target.Board}, BIOS {target.BiosVersion}. The board stores four points per header, so curves are simplified to four points."));
+        stack.Children.Add(FormRow.Combo("Board and BIOS", targets.Select(t => ((string?)t.Id, t.DisplayName)).ToList(), target.Id, v => target = targets.First(t => t.Id == v), width: 440));
+        stack.Children.Add(FormRow.Note((detected is null ? "This PC has another board or BIOS version. " : "") + "The board stores four points per header, so curves are simplified to four points."));
         stack.Children.Add(new InfoBar
         {
             IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = "Planning only",
@@ -136,6 +138,14 @@ public static class BiosPanel
         stack.Children.Add(buttons);
         stack.Children.Add(new ScrollViewer { Content = output, MaxHeight = 160 });
         await Dialogs.Create(root, "BIOS curve export", stack, null, "Close", 680).OpenAsync();
+    }
+
+    private static bool IsThisPc(BiosTarget target)
+    {
+        using var bios = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
+        return bios?.GetValue("BaseBoardProduct") is string board && target.Board.EndsWith(board, StringComparison.Ordinal)
+            && bios.GetValue("BIOSVersion") as string == target.BiosVersion
+            && (target.BoardVersion is null || bios.GetValue("BaseBoardVersion") as string == target.BoardVersion);
     }
 
     private static string Describe(BiosTarget target, BiosHeaderPlan plan)

@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text;
 using Fantec.Hardware.Transport;
+using Fantec.Core;
+using System.Runtime;
+using System.Runtime.InteropServices;
 
 namespace Fantec.Hardware;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly TimeSpan WatchdogTimeout = TimeSpan.FromSeconds(8);
 
@@ -24,27 +27,38 @@ internal static class Program
         try
         {
             var first = await ReceiveAsync(input, clock);
-            if (first?.Operation != "initialize")
+            if (first is not { Operation: "initialize", DataDirectory: { } data, Polling: { } polling } ||
+                !Path.IsPathFullyQualified(data))
                 return 2;
 
-            using var backend = new LhmBackend(clock);
-            await ReplyAsync(output, backend.Read(), clock);
+            using var backend = new LhmBackend(clock, data, polling, first.RetainIds ?? []);
+            var initialized = backend.Read();
+            ReduceStartupWorkingSet();
+            await ReplyAsync(output, initialized, clock);
             while (true)
             {
                 var request = await ReceiveAsync(input, clock, backend);
                 if (request is null)
                     break;
-                var reply = request.Operation switch
+                HardwareReply reply;
+                try
                 {
-                    "read" => backend.Read(),
-                    "setDuty" => backend.SetDuty(request.FanId, request.Duty),
-                    "restore" => backend.Restore(),
-                    "recoverControls" => backend.RecoverControls(request.RestoreIds ??
-                        throw new IOException("The recovery control IDs are required.")),
-                    "configureStorage" => backend.ConfigureStorage(request.Storage ??
-                        throw new IOException("The storage configuration is required.")),
-                    _ => throw new IOException("Unknown hardware transport command.")
-                };
+                    reply = request.Operation switch
+                    {
+                        "read" => backend.Read(request.Force),
+                        "setDuty" => backend.SetDuty(request.FanId, request.Duty),
+                        "restore" => backend.Restore(),
+                        "recoverControls" => backend.RecoverControls(request.RestoreIds ??
+                            throw new IOException("The recovery control IDs are required.")),
+                        "configurePolling" => backend.ConfigurePolling(request.Polling ??
+                            throw new IOException("The polling configuration is required.")),
+                        _ => throw new IOException("Unknown hardware transport command.")
+                    };
+                }
+                catch (FanControlException error)
+                {
+                    reply = new HardwareReply(Error: error.Message, RecoverableError: true);
+                }
                 await ReplyAsync(output, reply, clock);
             }
             return 0;
@@ -57,6 +71,16 @@ internal static class Program
             return 1;
         }
     }
+
+    private static void ReduceStartupWorkingSet()
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        _ = EmptyWorkingSet(new IntPtr(-1));
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "K32EmptyWorkingSet")]
+    private static partial int EmptyWorkingSet(IntPtr process);
 
     private static async Task<HardwareRequest?> ReceiveAsync(StreamReader input, TimeProvider clock, LhmBackend? backend = null)
     {

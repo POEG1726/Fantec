@@ -19,7 +19,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
     public void BatchRespectsHighDutyBudgetAndMeasuresBothDirections(int count)
     {
         var clock = new TestClock();
-        var backend = new SimulatorBackend(clock);
+        var backend = new SimulatorBackend(clock, configureFan: Direct);
         var fans = PairedFans(backend, count);
         backend.SetDuty("cpu", 51);
         var original = fans.ToDictionary(fan => fan.Id, fan => backend.GetDuty(fan.Id));
@@ -76,7 +76,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
     public void BalancedGroupsKeepTheCoarseSweepCombinedDutyConstant()
     {
         var clock = new TestClock();
-        var backend = new SimulatorBackend(clock);
+        var backend = new SimulatorBackend(clock, configureFan: Direct);
         var fans = PairedFans(backend, 9).Where(fan => fan.Role == FanRole.Case).Take(4).ToArray();
         var operation = new BatchCalibration(backend, fans, new Settings(), clock);
         var complementaryTicks = 0;
@@ -101,13 +101,13 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
     [InlineData(73, 116)]
     public void NineFanSweepRemainsAccurateWithSlowSpinupAndHigherThresholds(int seed, int maximumSeconds)
     {
-        SimulatedFanSpec Variant(SimulatedFanSpec spec) => (seed, spec.Id) switch
+        SimulatedFanSpec Variant(SimulatedFanSpec spec) => Direct((seed, spec.Id) switch
         {
             (17, "cpu" or "gpu2" or "front2") => spec with { Inertia = .82 },
             (73, "cpu") => spec with { StartDuty = 40, StopDuty = 30 },
             (73, "front1") => spec with { StartDuty = 39, StopDuty = 26 },
             _ => spec
-        };
+        });
 
         var clock = new TestClock();
         var backend = new SimulatorBackend(clock, seed, Variant);
@@ -244,7 +244,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
         var fans = backend.CreateDocument().Fans;
         var operation = new AutoPairing(backend, fans, new Settings());
         var elapsed = 0d;
-        while (operation.Progress.Running && elapsed < 160)
+        while (operation.Progress.Running && elapsed < 270)
         {
             Advance(backend, clock, operation.Tick);
             elapsed += Tick.TotalSeconds;
@@ -254,7 +254,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
         output.WriteLine($"{fans.Count} fans paired in {elapsed} simulated seconds.");
         Assert.True(operation.Succeeded, operation.Error);
         Assert.Equal(100, operation.Progress.Percent);
-        Assert.InRange(elapsed, 65, 165);
+        Assert.InRange(elapsed, 150, 270);
         Assert.Equal(fans.Count, operation.Progress.Results.Count);
         foreach (var result in operation.Progress.Results)
         {
@@ -294,6 +294,12 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
             SpeedSensorId = SimulatorBackend.FanSpecifications.Single(spec => spec.Id == fan.Id).SpeedSensorId
         }).ToArray();
     }
+
+    private static SimulatedFanSpec Direct(SimulatedFanSpec spec) => spec with
+    {
+        OutputDelaySeconds = 0,
+        OutputRampPercentPerSecond = null
+    };
 
     private static void Advance(SimulatorBackend backend, TestClock clock, Action<TimeSpan> tick)
     {

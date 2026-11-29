@@ -1,41 +1,48 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using DiskInfoToolkit.Enums;
-using DiskInfoToolkit.Enums.Interop;
+using System.Text.Json;
 using Fantec.Contracts;
 using Fantec.Core;
 using Fantec.Hardware.Transport;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.Hardware.Storage;
+using StorageBusType = DiskInfoToolkit.Devices.StorageBusType;
 
 namespace Fantec.Hardware;
 
 internal sealed class LhmBackend : IDisposable
 {
-    private readonly Computer _computer = new()
-    {
-        IsCpuEnabled = true,
-        IsGpuEnabled = true,
-        IsMotherboardEnabled = true,
-        IsMemoryEnabled = true,
-        IsStorageEnabled = true,
-        IsControllerEnabled = true
-    };
+    private readonly Computer _computer = new();
     private readonly object _gate = new();
     private readonly TimeProvider _clock;
+    private readonly LhmPolling _polling;
+    private readonly NctFanJournal? _journal;
+    private readonly HashSet<string> _retainIds;
     private readonly PowerNotification _powerNotification;
     private readonly Dictionary<string, IControl> _owned = new(StringComparer.Ordinal);
+    private readonly Dictionary<IHardware, LhmNctFanDevice?> _devices = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, NctFanSession> _nct = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _blocked = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
+    private readonly List<string> _warnings = [];
     private Dictionary<string, ISensor> _controls = new(StringComparer.Ordinal);
     private BackendFan[] _fanDescriptions = [];
     private bool _suspended;
     private bool _disposed;
     private long _powerEpoch;
-    private HardwareStorageSettings _storage = new(true, true, 10);
-    private long? _lastStoragePoll;
 
-    public LhmBackend(TimeProvider clock)
+    public LhmBackend(TimeProvider clock, string dataDirectory, HardwarePollSettings polling, IReadOnlyList<string> retainIds)
     {
         _clock = clock;
+        _polling = new LhmPolling(clock, polling);
+        _retainIds = retainIds.ToHashSet(StringComparer.Ordinal);
+        try { _journal = new NctFanJournal(dataDirectory, WindowsBootIdentity.Get()); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or EntryPointNotFoundException)
+        {
+            WarnOnce("nct-journal", $"Nuvoton fan controls are read-only because restore persistence is unavailable. {exception.Message}");
+        }
+        StorageDevice.ExcludeUsbDevices = polling.ExcludeUsbStorage;
+        _polling.ApplyGroups(_computer, HasPendingRestore);
         _powerNotification = new PowerNotification(OnPowerChanged);
         try
         {
@@ -53,39 +60,49 @@ internal sealed class LhmBackend : IDisposable
     public long PowerEpoch => Interlocked.Read(ref _powerEpoch);
     public bool Suspended => Volatile.Read(ref _suspended);
 
-    public HardwareReply ConfigureStorage(HardwareStorageSettings settings)
+    public HardwareReply ConfigurePolling(HardwarePollSettings settings)
     {
-        if (settings.IntervalSeconds is < 1 or > 3600)
-            throw new IOException("The storage update interval must be between 1 and 3600 seconds.");
+        if (settings.StorageIntervalSeconds is < 1 or > 3600 || settings.IdleIntervalSeconds is < 1 or > 3600)
+            throw new FanControlException("Hardware polling intervals must be between 1 and 3600 seconds.");
         lock (_gate)
         {
-            if (settings != _storage)
+            foreach (var (id, control) in _owned.ToArray())
             {
-                _storage = settings;
-                _lastStoragePoll = null;
+                if (!_controls.TryGetValue(id, out var sensor) || !IsDisabled(sensor.Hardware, settings))
+                    continue;
+                control.SetDefault();
+                _owned.Remove(id);
             }
-            return new HardwareReply();
+            if (settings.DisabledGroups.Contains("Motherboard", StringComparer.OrdinalIgnoreCase))
+            {
+                _retainIds.Clear();
+                foreach (var session in _nct.Values)
+                    TryRelease(session);
+            }
+            StorageDevice.ExcludeUsbDevices = settings.ExcludeUsbStorage;
+            _polling.Configure(_computer, settings, HasPendingRestore);
+            return State();
         }
     }
 
-    public HardwareReply Read()
+    public HardwareReply Read(bool force = false)
     {
         lock (_gate)
         {
             if (_suspended)
                 return State(fans: _fanDescriptions, sensors: []);
             var parts = Flatten(_computer.Hardware).Where(Include).ToArray();
-            var now = _clock.GetTimestamp();
-            var pollStorage = _lastStoragePoll is not { } last ||
-                _clock.GetElapsedTime(last, now) >= TimeSpan.FromSeconds(_storage.IntervalSeconds);
+            var active = _owned.Keys.Concat(_nct.Values.Where(session => session.AppliedDuty is not null)
+                .Select(session => session.Id)).ToArray();
             foreach (var part in parts)
-                if (part.HardwareType != HardwareType.Storage || pollStorage)
+                if (_polling.ShouldUpdate(part, force, active))
                     part.Update();
-            if (pollStorage)
-                _lastStoragePoll = now;
-            var sensors = parts.SelectMany(part => part.Sensors).ToArray();
+            DiscoverNctDevices(parts);
+            var sensors = parts.Where(part => !IsDisabled(part, _polling.Settings)).SelectMany(part => part.Sensors)
+                .DistinctBy(Id).ToArray();
+            _blocked.Clear();
             var discovered = sensors.Where(sensor => sensor.SensorType == SensorType.Control && sensor.Control is not null)
-                .DistinctBy(Id).ToDictionary(Id, StringComparer.Ordinal);
+                .Where(MappableControl).ToDictionary(Id, StringComparer.Ordinal);
             foreach (var pair in _owned.ToArray())
                 if (!discovered.TryGetValue(pair.Key, out var control) || !ReferenceEquals(control.Control, pair.Value))
                 {
@@ -93,17 +110,32 @@ internal sealed class LhmBackend : IDisposable
                     _owned.Remove(pair.Key);
                 }
             _controls = discovered;
+            RecoverOrphans();
+            foreach (var (id, session) in _nct)
+            {
+                var observation = discovered.TryGetValue(id, out var current) ? Finite(current.Value) : null;
+                if (session.Observe(observation) is { } warning)
+                    _warnings.Add(warning);
+            }
+            if (!HasPendingRestore && _polling.Settings.DisabledGroups.Contains("Motherboard", StringComparer.OrdinalIgnoreCase))
+                _polling.ApplyGroups(_computer);
             _fanDescriptions = FanControlNames.Resolve(
                 discovered.Values.Select(sensor => new FanControlLabel(
                     Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Hardware.Name, sensor.Index,
                     sensor.Name, Group(sensor.Hardware))).ToArray(),
                 sensors.Where(sensor => sensor.SensorType == SensorType.Fan).Select(sensor => new FanSpeedLabel(
                     Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Index, sensor.Name)).ToArray());
-            var readings = sensors.Where(sensor => sensor.SensorType is SensorType.Temperature or SensorType.Fan)
-                .DistinctBy(Id).Select(sensor => new SensorReading
+            var storage = SensorNames.FormatStorageNames(sensors.Where(sensor =>
+                    sensor.SensorType == SensorType.Temperature && sensor.Hardware is StorageDevice)
+                .Select(sensor => new StorageTemperatureSensor(Id(sensor), sensor.Hardware.Identifier.ToString(),
+                    sensor.Hardware.Name, sensor.Name)));
+            var readings = sensors.Where(sensor => sensor.SensorType == SensorType.Fan ||
+                    sensor.SensorType == SensorType.Temperature && !SensorNames.IsTemperatureMetadata(sensor.Name,
+                        sensor.Hardware is StorageDevice disk && disk.Storage.BusType == StorageBusType.Nvme))
+                .Select(sensor => new SensorReading
                 {
                     Id = Id(sensor),
-                    Name = sensor.Name,
+                    Name = storage.GetValueOrDefault(Id(sensor), sensor.Name),
                     Group = Group(sensor.Hardware),
                     Kind = sensor.SensorType == SensorType.Fan ? SensorKind.FanSpeed : SensorKind.Temperature,
                     Value = Finite(sensor.Value)
@@ -119,9 +151,36 @@ internal sealed class LhmBackend : IDisposable
             if (_suspended)
                 return State();
             if (fanId is null)
-                throw new IOException("A fan ID is required.");
+                throw new FanControlException("A fan ID is required.");
+            if (duty is { } requested && (!double.IsFinite(requested) || requested is < 0 or > 100))
+                throw new FanControlException("Fan duty must be between 0 and 100 percent.");
+            if (duty is null && _nct.TryGetValue(fanId, out var managed))
+            {
+                _retainIds.Remove(fanId);
+                managed.Restore();
+                return State();
+            }
+            if (_blocked.Contains(fanId))
+                throw new FanControlException($"Fan '{fanId}' has no supported LibreHardwareMonitor control mapping.");
             if (!_controls.TryGetValue(fanId, out var sensor))
                 return State();
+            if (duty is not null && IsDisabled(sensor.Hardware, _polling.Settings))
+                throw new FanControlException($"The source group for fan '{fanId}' is disabled.");
+            if (_devices.GetValueOrDefault(sensor.Hardware) is { } device)
+            {
+                var session = GetSession(fanId, sensor.Name, sensor.Index, device);
+                if (duty is { } next)
+                {
+                    _retainIds.Add(fanId);
+                    session.Set(next, Finite(sensor.Value));
+                }
+                else
+                {
+                    _retainIds.Remove(fanId);
+                    session.Restore();
+                }
+                return State();
+            }
             if (duty is null)
             {
                 if (_owned.TryGetValue(fanId, out var owned))
@@ -132,8 +191,6 @@ internal sealed class LhmBackend : IDisposable
             }
             else
             {
-                if (!double.IsFinite(duty.Value) || duty.Value is < 0 or > 100)
-                    throw new IOException("Fan duty must be between 0 and 100 percent.");
                 var control = sensor.Control;
                 // Track the control before issuing the write so failure still goes through restoration.
                 _owned[fanId] = control;
@@ -149,10 +206,18 @@ internal sealed class LhmBackend : IDisposable
     {
         lock (_gate)
         {
-            // Mark the known controls as owned so Dispose retries any failed firmware reset.
             foreach (var id in ids)
-                if (_controls.TryGetValue(id, out var sensor)) _owned[id] = sensor.Control;
-            RestoreOwned();
+            {
+                _retainIds.Remove(id);
+                if (_nct.TryGetValue(id, out var session))
+                    TryRelease(session);
+                else if (_controls.TryGetValue(id, out var sensor) && LhmNctFanDevice.ChipName(sensor.Hardware) is null)
+                {
+                    sensor.Control.SetDefault();
+                    _owned.Remove(id);
+                }
+            }
+            RecoverOrphans();
             return State();
         }
     }
@@ -181,7 +246,12 @@ internal sealed class LhmBackend : IDisposable
 
     private void RestoreOwned()
     {
+        _retainIds.Clear();
         List<Exception> failures = [];
+        RecoverOrphans();
+        foreach (var session in _nct.Values)
+            try { session.Restore(); }
+            catch (FanControlException exception) { failures.Add(exception); }
         foreach (var pair in _owned.ToArray())
             try
             {
@@ -194,7 +264,7 @@ internal sealed class LhmBackend : IDisposable
                 failures.Add(new IOException($"Could not restore '{name}'.", exception));
             }
         if (failures.Count != 0)
-            throw new AggregateException("One or more controls could not be restored.", failures);
+            throw new FanControlException(string.Join(" ", failures.Select(failure => failure.Message)));
     }
 
     private void OnPowerChanged(bool suspended)
@@ -205,18 +275,99 @@ internal sealed class LhmBackend : IDisposable
             _suspended = suspended;
             if (suspended)
                 RestoreOwned();
-            else
-                _lastStoragePoll = null;
         }
     }
 
     private bool Include(IHardware part) => part is not StorageDevice disk ||
-        _storage.Enabled && (!_storage.ExcludeUsb || !IsUsb(disk));
+        (!_polling.Settings.ExcludeUsbStorage || !IsUsb(disk));
 
-    private static bool IsUsb(StorageDevice disk) =>
-        disk.Storage.BusType == StorageBusType.BusTypeUsb ||
-        disk.Storage.StorageControllerType == StorageControllerType.UASP ||
-        disk.Storage.Model?.Contains("USB Device", StringComparison.OrdinalIgnoreCase) == true;
+    private static bool IsDisabled(IHardware part, HardwarePollSettings settings) =>
+        settings.DisabledGroups.Contains(Group(part), StringComparer.OrdinalIgnoreCase);
+
+    private bool HasPendingRestore => _journal?.Pending.Any() == true;
+
+    private void DiscoverNctDevices(IHardware[] parts)
+    {
+        foreach (var (old, adapter) in _devices.ToArray())
+            if (!parts.Contains(old, ReferenceEqualityComparer.Instance))
+            {
+                _devices.Remove(old);
+                foreach (var stale in _nct.Where(pair => ReferenceEquals(adapter, pair.Value.Device)).ToArray())
+                    _nct.Remove(stale.Key);
+            }
+        foreach (var part in parts)
+        {
+            if (LhmNctFanDevice.ChipName(part) is not { } chip || _devices.ContainsKey(part))
+                continue;
+            LhmNctFanDevice? adapter = null;
+            if (_journal is not null)
+                try { adapter = new LhmNctFanDevice(part, chip); }
+                catch (Exception exception) when (exception is InvalidDataException or ArgumentException or MemberAccessException)
+                {
+                    WarnOnce(part.Identifier.ToString(),
+                        $"{part.Name} is using ordinary LibreHardwareMonitor fan control without persistent recovery. {exception.Message}");
+                }
+            _devices.Add(part, adapter);
+        }
+    }
+
+    private bool MappableControl(ISensor sensor)
+    {
+        if (!_devices.TryGetValue(sensor.Hardware, out var device) || device?.IsMapped(sensor.Index) == true)
+            return true;
+        if (device is null && _journal is not null &&
+            (_journal.Pending.All(entry => entry.FanId != Id(sensor))) &&
+            (LhmNctFanDevice.ChipName(sensor.Hardware) == "nct6687dr"
+                ? sensor.Index is >= 0 and <= 3 or >= 9 and <= 15 : sensor.Index is >= 0 and <= 7))
+            return true;
+        _blocked.Add(Id(sensor));
+        return false;
+    }
+
+    private void RecoverOrphans()
+    {
+        if (_journal is null)
+            return;
+        foreach (var entry in _journal.Pending.ToArray())
+        {
+            if (_retainIds.Contains(entry.FanId) && _controls.ContainsKey(entry.FanId))
+                continue;
+            var adapter = _devices.Values.FirstOrDefault(device => device?.Identity == entry.Chip);
+            if (adapter is null || !adapter.IsMapped(entry.Index))
+            {
+                WarnOnce(entry.FanId, $"Saved Nuvoton settings for '{entry.FanId}' await the matching supported chip.");
+                continue;
+            }
+            var session = GetSession(entry.FanId, _controls.GetValueOrDefault(entry.FanId)?.Name ?? entry.FanId,
+                entry.Index, adapter);
+            if (!session.Restoring)
+                TryRelease(session);
+        }
+    }
+
+    private NctFanSession GetSession(string id, string label, int index, LhmNctFanDevice device)
+    {
+        if (!_nct.TryGetValue(id, out var session) || !ReferenceEquals(session.Device, device))
+        {
+            session = new NctFanSession(device, index, id, label, _journal!, _clock);
+            _nct[id] = session;
+        }
+        return session;
+    }
+
+    private void TryRelease(NctFanSession session)
+    {
+        try { session.Restore(); }
+        catch (FanControlException exception) { WarnOnce("restore-" + session.Id, exception.Message); }
+    }
+
+    private void WarnOnce(string key, string message)
+    {
+        if (_warned.Add(key))
+            _warnings.Add(message);
+    }
+
+    private static bool IsUsb(StorageDevice disk) => disk.Storage.IsUsbConnected;
 
     private HardwareReply State(BackendFan[]? fans = null, SensorReading[]? sensors = null)
     {
@@ -224,13 +375,17 @@ internal sealed class LhmBackend : IDisposable
         var effective = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var pair in _controls)
         {
-            var software = _owned.TryGetValue(pair.Key, out var control) ? Finite(control.SoftwareValue) : null;
+            var software = _nct.TryGetValue(pair.Key, out var session) ? session.AppliedDuty
+                : _owned.TryGetValue(pair.Key, out var control) ? Finite(control.SoftwareValue) : null;
             duties.Add(pair.Key, software);
-            var value = software ?? Finite(pair.Value.Value);
+            var value = Finite(pair.Value.Value);
             if (value.HasValue)
                 effective.Add(pair.Key, Math.Clamp(value.Value, 0, 100));
         }
-        return new HardwareReply(fans, sensors, duties, effective);
+        var warnings = _warnings.ToArray();
+        _warnings.Clear();
+        return new HardwareReply(fans, sensors, duties, effective,
+            Warnings: warnings, FailedFans: _nct.Values.Where(session => session.Failed).Select(session => session.Id).ToArray());
     }
 
     private static string Id(ISensor sensor) => sensor.Identifier.ToString();

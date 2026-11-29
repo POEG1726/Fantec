@@ -21,7 +21,7 @@ public sealed class AutoPairing
     private IReadOnlyDictionary<string, double> _probe = new Dictionary<string, double>();
     private int _index;
     private Phase _phase;
-    private double _duty;
+    private AssistedOutput _output;
     private bool _running = true;
 
     public AutoPairing(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings,
@@ -42,7 +42,7 @@ public sealed class AutoPairing
             throw new FantecException(ErrorCode.Invalid, $"Pump '{unsafePump.DisplayName}' is below its safe starting duty.");
 
         _original = _fans.Select(fan => backend.GetDuty(fan.Id)).ToArray();
-        _duty = backend.GetEffectiveDuty(_fans[0].Id);
+        _output = CreateOutput(_fans[0]);
         var initial = backend.ReadSensors();
         _temperature = new AssistedTemperatureGuard(initial, settings, "pairing", onIgnoredTemperature);
         _cooling = new AssistedCoolingGuard(backend, configuredFans ?? fans, _pumpMinimum);
@@ -70,6 +70,7 @@ public sealed class AutoPairing
         try
         {
             var readings = _backend.ReadSensors();
+            _output.Refresh(elapsed.TotalSeconds);
             var tachometers = AssistedTachometerGuard.ReadValues(readings);
             var stoppedPumps = _cooling.StoppedPumps(tachometers);
             if (stoppedPumps.Length != 0)
@@ -117,17 +118,24 @@ public sealed class AutoPairing
             var target = _phase == Phase.Probe ? Math.Max(95, low) : low;
             var seconds = elapsed.TotalSeconds;
             var sampleSeconds = _sampleClock.Read(elapsed);
-            if (Math.Abs(target - _duty) > 1e-8)
+            if (Math.Abs(target - _output.Command) > 1e-8)
             {
-                _duty += Math.Clamp(target - _duty, -20 * seconds, 20 * seconds);
-                _backend.SetDuty(fan.Id, _duty);
+                _output.Set(_output.NextCommand(target, 20 * seconds));
                 return;
             }
 
-            if (_backend.GetDuty(fan.Id) != target)
-                _backend.SetDuty(fan.Id, target);
+            if (!_output.HasCommand)
+                _output.Set(target);
 
-            if (sampleSeconds <= 0 || !_samples.Add(tachometers, sampleSeconds, out var medians))
+            if (!_output.ReachedCommand)
+            {
+                _samples.Reset();
+                if (_output.TimedOut)
+                    Finish($"'{fan.DisplayName}' did not reach its requested pairing duty of {target:0.##}%.");
+                return;
+            }
+
+            if (sampleSeconds <= 0 || !_samples.Add(tachometers, sampleSeconds, _output.HasFeedback, out var medians))
                 return;
             _samples.Reset();
 
@@ -157,7 +165,7 @@ public sealed class AutoPairing
                     else
                     {
                         _phase = Phase.Baseline;
-                        _duty = _backend.GetEffectiveDuty(_fans[_index].Id);
+                        _output = CreateOutput(_fans[_index]);
                     }
                     break;
             }
@@ -169,6 +177,8 @@ public sealed class AutoPairing
     }
 
     public void Cancel() => Finish("Pairing cancelled.");
+
+    private AssistedOutput CreateOutput(Fan fan) => new(_backend, _backend.Fans.First(detected => detected.Id == fan.Id));
 
     private PairingResult Match(string fanId, IReadOnlyDictionary<string, double> returned)
     {
@@ -216,7 +226,8 @@ public sealed class AutoPairing
         private readonly Queue<(double At, IReadOnlyDictionary<string, double> Values)> _samples = new();
         private double _seconds;
 
-        public bool Add(IReadOnlyDictionary<string, double> values, double seconds, out IReadOnlyDictionary<string, double> medians)
+        public bool Add(IReadOnlyDictionary<string, double> values, double seconds, bool requireFlat,
+            out IReadOnlyDictionary<string, double> medians)
         {
             _seconds += seconds;
             _samples.Enqueue((_seconds, values));
@@ -233,8 +244,13 @@ public sealed class AutoPairing
                 var observed = _samples.Where(sample => sample.Values.ContainsKey(id)).Select(sample => sample.Values[id]).Order().ToArray();
                 if (observed.Length < 3)
                     continue;
-                if (_seconds < 5 && observed[^1] - observed[0] > Math.Max(30, rpm * .025))
-                    return false;
+                if (observed[^1] - observed[0] > Math.Max(30, rpm * .025))
+                {
+                    if (_seconds < 5)
+                        return false;
+                    if (requireFlat)
+                        continue;
+                }
 
                 var middle = observed.Length / 2;
                 result[id] = (observed[middle] + observed[(observed.Length - 1) / 2]) / 2;

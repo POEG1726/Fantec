@@ -36,19 +36,16 @@ internal sealed class ServiceHost : IDisposable
         try
         {
             clock = options.Speed == 1 ? TimeProvider.System : new SimulationClock(TimeProvider.System, options.Speed);
-            if (options.Hardware) created = HardwareProcessBackend.Start(true, clock);
+            if (options.Hardware)
+            {
+                var startup = DocumentStore.ReadStartupDocument(options.DataDirectory) ?? new Document();
+                created = HardwareProcessBackend.Start(true, options.DataDirectory, HardwarePollingPolicy.For(startup, fullRate: true),
+                    HardwarePollingPolicy.RetainControls(startup), clock);
+            }
             else created = simulationBackend ?? new SimulatorBackend(clock);
             backend = created;
-            var seed = backend is SimulatorBackend simulator ? simulator.CreateDocument(options.Demo) : new Document
-            {
-                Fans = backend.Fans.Select((fan, i) => new Fan { Id = fan.Id, Name = "", SystemName = fan.Name, Role = fan.Role, Order = i }).ToArray()
-            };
+            var seed = backend is SimulatorBackend simulator ? simulator.CreateDocument(options.Demo) : new Document();
             engine = new ControlEngine(backend, options.DataDirectory, seed, clock, ProcessRunning);
-            if (backend is HardwareProcessBackend hardware)
-            {
-                hardware.Configure(engine.Document.Settings);
-                engine.InvalidateSensors();
-            }
             engine.DocumentChanged += doc => Broadcast("documentChanged", doc);
             engine.SnapshotReceived += snapshot => Broadcast("snapshot", snapshot);
             engine.EventLogged += entry => Broadcast("eventLogged", entry);
@@ -176,7 +173,12 @@ internal sealed class ServiceHost : IDisposable
                 if (engine.AssistedWorkRunning || delta >= 0.95)
                 {
                     last = now;
-                    if (backend is HardwareProcessBackend hardware) hardware.Configure(engine.Document.Settings);
+                    if (backend is HardwareProcessBackend hardware)
+                    {
+                        var fullRate = engine.AssistedWorkRunning || engine.DiscoveringTachometers ||
+                            sessions.Any(session => session.Kind is ClientKind.Ui or ClientKind.Cli or ClientKind.Mcp);
+                        hardware.Configure(HardwarePollingPolicy.For(engine.Document, fullRate));
+                    }
                     engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)));
                 }
             }
@@ -278,6 +280,11 @@ internal sealed class ServiceHost : IDisposable
             externalFailure.TrySetResult(ex);
             return Error(request, ErrorCode.Internal, ex.Message);
         }
+        catch (FanControlException ex)
+        {
+            engine.Log(EventLevel.Warning, ex.Message);
+            return Error(request, ErrorCode.Busy, ex.Message);
+        }
         catch (FantecException ex) { return Error(request, ex.Code, ex.Message); }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidDataException or NullReferenceException)
         { return Error(request, ErrorCode.Invalid, ex is NullReferenceException ? "Invalid null member." : ex.Message); }
@@ -351,9 +358,9 @@ internal sealed class ServiceHost : IDisposable
                 a.Seconds ?? throw Missing("seconds"))),
             "resetMinMax" => WithAction(engine.ResetMinMax),
             "refreshSensors" => WithAction(engine.InvalidateSensors),
-            "startCalibration" => WithAction(() => engine.StartCalibration(Required(a.FanIds, "fanIds"))),
+            "startCalibration" => StartAssisted(() => engine.StartCalibration(Required(a.FanIds, "fanIds"))),
             "cancelCalibration" => WithAction(engine.CancelCalibration),
-            "startPairing" => WithAction(() => engine.StartPairing(Required(a.FanIds, "fanIds"))),
+            "startPairing" => StartAssisted(() => engine.StartPairing(Required(a.FanIds, "fanIds"))),
             "cancelPairing" => WithAction(engine.CancelPairing),
             "getBiosTargets" => Element(HwmSetupData.GetTargets()),
             "planBiosExport" => Element(HwmSetupData.Plan(Required(a.TargetId, "targetId"), engine.Document,
@@ -382,6 +389,17 @@ internal sealed class ServiceHost : IDisposable
     {
         engine.RequireIdle();
         return Element(action());
+    }
+
+    private JsonElement StartAssisted(Action action)
+    {
+        engine.RequireIdle();
+        if (backend is HardwareProcessBackend hardware)
+        {
+            hardware.Configure(HardwarePollingPolicy.For(engine.Document, fullRate: true));
+            engine.InvalidateSensors();
+        }
+        return WithAction(action);
     }
 
     private static JsonElement WithAction(Action action) { action(); return Element(true); }

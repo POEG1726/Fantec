@@ -17,5 +17,6 @@
     <Project Path="tests/Fantec.Backend.Tests/Fantec.Backend.Tests.csproj" />
     <Project Path="tests/Fantec.Bios.Tests/Fantec.Bios.Tests.csproj" />
     <Project Path="tests/Fantec.Calibration.Tests/Fantec.Calibration.Tests.csproj" />
+    <Project Path="tests/Fantec.Hardware.Tests/Fantec.Hardware.Tests.csproj" />
   </Folder>
 </Solution>

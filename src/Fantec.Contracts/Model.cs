@@ -239,6 +239,7 @@ public sealed record Document
     public IReadOnlyList<ProfileSlot> Slots { get; init; } = [];
     public int? ActiveSlot { get; init; }
     public bool HasUnsavedChanges { get; init; }      // differs from the active slot or was never saved
+    public DateTimeOffset? LastUnsavedAt { get; init; }   // a kept unsaved state exists (shown as the "Last unsaved" profile)
     public bool RestoredDraft { get; init; }          // true until saved, discarded or dismissed
     public bool CanUndo { get; init; }
     public bool CanRedo { get; init; }

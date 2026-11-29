@@ -92,7 +92,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
     public void Load(Fan fan, IReadOnlyList<Choice> choices)
     {
         _loading = true;
-        Name = fan.Name;
+        Name = fan.DisplayName;
         Enabled = fan.Enabled;
         IsManual = fan.ManualDuty is not null;
         if (fan.ManualDuty is { } manual) ManualDuty = manual;
@@ -153,7 +153,7 @@ public sealed partial class CurveRow(string id) : Observable
         {
             MixCurve m => $"{m.Function} of {m.CurveIds.Count}",
             FlatCurve => "Fixed speed",
-            SyncCurve s => "Follows " + (session.Fan(s.FanId)?.Name ?? "nothing"),
+            SyncCurve s => "Follows " + (session.Fan(s.FanId)?.DisplayName ?? "nothing"),
             _ => session.SensorName(CurveShape.SourceOf(curve)) + " · " + session.Temperature(reading?.Input),
         };
         Output = reading?.Output is { } v ? curve.Unit == CurveUnit.Rpm ? $"{v:0} RPM" : $"{v:0} %" : "–";

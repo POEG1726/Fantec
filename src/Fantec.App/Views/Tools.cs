@@ -95,7 +95,7 @@ public static class BiosPanel
 
         var rows = new StackPanel { Spacing = 4 };
         var fans = new List<(string? Value, string Name)> { (null, "Leave unchanged") };
-        fans.AddRange(session.Document.Fans.Where(f => f.CurveId is not null).Select(f => ((string?)f.Id, f.Name)));
+        fans.AddRange(session.Document.Fans.Where(f => f.CurveId is not null).Select(f => ((string?)f.Id, f.DisplayName)));
         foreach (var header in target.Headers)
         {
             assignments[header.Id] = (null, header.Sources[0]);

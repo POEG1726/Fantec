@@ -54,9 +54,9 @@ public static class FormRow
         return Labeled(label, combo, help);
     }
 
-    public static Grid Text(string label, string value, Action<string> changed, double width = 180, string? help = null)
+    public static Grid Text(string label, string value, Action<string> changed, double width = 180, string? help = null, string placeholder = "")
     {
-        var box = new TextBox { Text = value, Width = width };
+        var box = new TextBox { Text = value, Width = width, PlaceholderText = placeholder };
         box.LostFocus += (_, _) => { if (box.Text != value) { value = box.Text; changed(value); } };
         return Labeled(label, box, help);
     }

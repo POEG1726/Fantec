@@ -16,7 +16,7 @@ public static class FanDialog
         var left = new StackPanel { Spacing = 4, Width = 320 };
         var right = new StackPanel { Spacing = 4, Width = 320 };
 
-        left.Children.Add(FormRow.Text("Name", fan.Name, v => fan = fan with { Name = v.Trim().Length > 0 ? v.Trim() : fan.Name }));
+        left.Children.Add(FormRow.Text("Name", fan.Name, v => fan = fan with { Name = v.Trim() }, placeholder: fan.SystemName));
         left.Children.Add(FormRow.Combo("Role",
             [(FanRole.Case, "Case"), (FanRole.CpuCooler, "CPU cooler"), (FanRole.Pump, "Pump"), (FanRole.Gpu, "GPU")], fan.Role, v => fan = fan with { Role = v }));
         var speeds = new List<(string? Value, string Name)> { (null, "Not paired") };
@@ -71,7 +71,7 @@ public static class FanDialog
         var columns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 32 };
         columns.Children.Add(left);
         columns.Children.Add(right);
-        var dialog = Dialogs.Create(root, fan.Name, new ScrollViewer { Content = columns, MaxHeight = 560, Padding = new(0, 0, 16, 0) }, "Save", "Cancel", 780);
+        var dialog = Dialogs.Create(root, fan.DisplayName, new ScrollViewer { Content = columns, MaxHeight = 560, Padding = new(0, 0, 16, 0) }, "Save", "Cancel", 780);
         if (await dialog.OpenAsync() == ContentDialogResult.Primary)
         {
             fan = fan with { AvoidRegions = ParseRegions(regions.Text) };

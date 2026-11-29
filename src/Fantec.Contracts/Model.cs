@@ -152,7 +152,9 @@ public sealed record Calibration
 public sealed record Fan
 {
     public required string Id { get; init; }          // hardware control id
-    public required string Name { get; init; }        // nickname
+    public required string Name { get; init; }        // nickname; empty = use SystemName
+    public string SystemName { get; init; } = "";     // reported by the hardware, kept up to date by the service
+    [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : SystemName.Length > 0 ? SystemName : Id;
     public FanRole Role { get; init; }
     public bool Enabled { get; init; }                // false = firmware control
     public bool Hidden { get; init; }                 // hidden by the user

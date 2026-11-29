@@ -144,7 +144,7 @@ internal static class Program
     private static (string Text, string Name) Value(TrayIconSetting setting, Document document, Snapshot snapshot)
     {
         if (document.Fans.FirstOrDefault(f => f.Id == setting.TargetId) is { } fan)
-            return (Number(snapshot.Fans.FirstOrDefault(f => f.Id == fan.Id)?.Duty), fan.Name);
+            return (Number(snapshot.Fans.FirstOrDefault(f => f.Id == fan.Id)?.Duty), fan.DisplayName);
         var sensor = snapshot.Sensors.FirstOrDefault(s => s.Id == setting.TargetId);
         var nickname = document.Settings.SensorPreferences.FirstOrDefault(p => p.Id == setting.TargetId)?.Nickname;
         return (Number(Degrees(sensor?.Value, document)), string.IsNullOrWhiteSpace(nickname) ? sensor?.Name ?? "Missing sensor" : nickname);

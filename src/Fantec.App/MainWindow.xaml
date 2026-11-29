@@ -11,6 +11,7 @@
             <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
             <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveKey" />
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnSearchKey" />
+            <KeyboardAccelerator Key="Escape" Invoked="OnEscapeKey" />
             <KeyboardAccelerator Key="F5" Invoked="OnRefreshKey" />
         </Grid.KeyboardAccelerators>
         <Grid.ColumnDefinitions>
@@ -26,7 +27,13 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="10" Padding="8,0" Background="Transparent">
-                    <Image Width="22" Height="22" AutomationProperties.AccessibilityView="Raw"><Image.Source><BitmapImage UriSource="ms-appx:///Assets/fantec.png" DecodePixelWidth="66" /></Image.Source></Image>
+                    <Viewbox Width="22" Height="22" AutomationProperties.AccessibilityView="Raw">
+                        <Canvas Width="24" Height="24">
+                            <Path Fill="{ThemeResource FAccent}" Data="F1 M11.12,9.69 C7.16,8.26 6.06,3.64 8.92,1.66 C12.22,-0.54 17.94,0.56 19.70,3.86 C15.96,3.64 12.88,5.84 12.99,9.69 Z M14.44,12.39 C17.66,9.68 22.21,11.04 22.49,14.50 C22.75,18.46 18.94,22.86 15.20,22.74 C17.26,19.61 16.89,15.84 13.51,14.01 Z M10.44,13.92 C11.18,18.06 7.73,21.32 4.59,19.84 C1.03,18.08 -0.88,12.58 1.10,9.40 C2.78,12.75 6.23,14.32 9.50,12.30 Z" />
+                            <Ellipse Canvas.Left="9.00" Canvas.Top="9.00" Width="6.00" Height="6.00" Fill="{ThemeResource FSide}" />
+                            <Ellipse Canvas.Left="9.90" Canvas.Top="9.90" Width="4.20" Height="4.20" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                        </Canvas>
+                    </Viewbox>
                     <TextBlock Style="{StaticResource TitleText}" Text="Fantec" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Spacing="2">
@@ -117,7 +124,7 @@
             <ContentControl x:Name="SettingsHost" Grid.Row="2" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
 
-        <Grid x:Name="Scrim" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#33000000" Tapped="OnScrimTapped" />
-        <Border x:Name="PanelHost" Grid.ColumnSpan="2" Width="480" HorizontalAlignment="Right" Visibility="Collapsed" Margin="0,48,0,0" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0" />
+        <Grid x:Name="Scrim" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnScrimTapped" />
+        <Border x:Name="PanelHost" TabFocusNavigation="Cycle" Grid.ColumnSpan="2" Width="620" MaxHeight="680" HorizontalAlignment="Center" Visibility="Collapsed" Margin="24,56" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1" CornerRadius="8" Translation="0,0,64"><Border.Shadow><ThemeShadow /></Border.Shadow></Border>
     </Grid>
 </Window>

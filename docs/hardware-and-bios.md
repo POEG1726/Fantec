@@ -1,0 +1,17 @@
+# Hardware host and BIOS export
+
+The default service uses the simulator. To package the opt-in hardware backend, build or publish the managed `Fantec.Hardware` project and place its executable and companion files alongside the service. The hardware host uses LibreHardwareMonitorLib, whose native integrations and managed dependencies are outside the service's Native AOT build. The AOT-safe transport library talks to the child through redirected standard streams. The service starts it only with `--hardware`. Tests and runtime measurements exercise the simulator.
+
+The hardware host releases controls it acquired on shutdown, pipe EOF, or an eight-second heartbeat timeout. It also subscribes to Windows sleep notifications, releases those controls before suspend, and resumes heartbeat monitoring after wake. Restoration depends on the hardware driver accepting the firmware-default command. The hardware host and its Windows power and device paths are compile-only for this stage.
+
+Hardware storage sensors update at the configured interval. The host excludes USB and UASP storage from periodic reads when `ExcludeUsbStorage` is enabled, and skips periodic storage reads when the Storage source group is disabled. LibreHardwareMonitor still discovers storage devices to classify them.
+
+## MS-7E92 BIOS 1.A33
+
+The exporter works from the [offline HwmSetupData field inventory](research/msi-7e92-1a33-hwmsetupdata.json). Provide the 948-byte variable buffer as Base64 to receive a patched copy and per-field diff. The preview can run without a buffer using the field inventory defaults.
+
+A plan can change Smart Fan Control, the BIOS source, and the first four temperature and duty points of each assigned header. In DC mode it updates the corresponding first four voltage fields. The setup firmware rounds in increments of 12 units of 1/100 V and corresponds one integer duty percent to 0.12 V. Encoding `voltage = duty × 12` matches that relationship, including both endpoints. Mode, level select, critical temperature, step times, and all inactive points retain their original bytes. A base buffer whose active level count differs from four is refused for that header.
+
+The fitter uses integer temperatures and duties and respects the ascending point rules seen in the offline setup callback. It reports the maximum deviation in percentage points over the full 0–100 °C static curve, including fractional-temperature source breakpoints. A flat request can therefore show a small fitting error. Adjustable firmware step times and critical behavior are independent of this static fit. Absolute or proportional fan offset and duty clamps are folded into the fit. Statically representable named sources are CPU Core, System, MOS and Chipset A. A mixed curve must use the same supported temperature source throughout. Flat inputs contribute constants.
+
+The compile-only Win32 firmware store requires the hardware flag, the exact supported board and full BIOS identity, and the correct variable length. It validates the allowed byte ranges and values, saves and verifies the original buffer plus its attributes, requests explicit confirmation, and compares the payload with a read-back. The backup starts with the original attributes as a little-endian 32-bit value followed by the raw buffer. A read-back mismatch reports the failure and leaves the verified backup available. The service, CLI, and MCP expose offline export only.

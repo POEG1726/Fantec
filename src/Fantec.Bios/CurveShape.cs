@@ -1,0 +1,184 @@
+using Fantec.Contracts;
+
+namespace Fantec.Bios;
+
+internal sealed class CurveShape
+{
+    private readonly CurvePoint[] _points;
+
+    private CurveShape(IEnumerable<CurvePoint> points) => _points = points.ToArray();
+
+    public IEnumerable<double> Breaks => _points.Select(p => p.Temperature);
+
+    public double At(double temperature)
+    {
+        if (temperature <= _points[0].Temperature)
+            return _points[0].Value;
+        for (var i = 1; i < _points.Length; i++)
+        {
+            var right = _points[i];
+            if (temperature > right.Temperature)
+                continue;
+            var left = _points[i - 1];
+            var fraction = (temperature - left.Temperature) / (right.Temperature - left.Temperature);
+            return double.Lerp(left.Value, right.Value, fraction);
+        }
+        return _points[^1].Value;
+    }
+
+    public static CurveShape FromFan(Fan fan, Document document, string source, IReadOnlyList<SensorReading>? sensors)
+    {
+        var stack = new HashSet<string>(StringComparer.Ordinal);
+        var completed = new Dictionary<string, CurveShape>(StringComparer.Ordinal);
+        var shape = fan.ManualDuty is double manual
+            ? Constant(manual)
+            : Resolve(fan.CurveId ?? throw new ExportRefusal("The fan needs a curve or manual duty."));
+        if (!double.IsFinite(fan.Offset) || !double.IsFinite(fan.MinDuty) || !double.IsFinite(fan.MaxDuty) ||
+            fan.MinDuty < 0 || fan.MaxDuty > 100 || fan.MinDuty > fan.MaxDuty)
+            throw new ExportRefusal("The fan has invalid offset or duty bounds.");
+        return shape.Map(value => fan.OffsetMode == OffsetMode.Proportional
+            ? value * (1 + fan.Offset / 100) : value + fan.Offset).Clamp(fan.MinDuty, fan.MaxDuty);
+
+        CurveShape Resolve(string id)
+        {
+            if (completed.TryGetValue(id, out var cached))
+                return cached;
+            if (!stack.Add(id))
+                throw new ExportRefusal("The curve references contain a cycle.");
+            try
+            {
+                var curve = document.Curves.FirstOrDefault(c => c.Id == id) ??
+                    throw new ExportRefusal($"Curve '{id}' does not exist.");
+                if (curve.Unit != CurveUnit.Percent)
+                    throw new ExportRefusal($"'{curve.Name}' uses RPM mode.");
+                var value = curve switch
+                {
+                    FlatCurve flat => Constant(flat.Value),
+                    LinearCurve linear when linear.MinTemperature < linear.MaxTemperature => Shape(linear.SourceId,
+                        [new(linear.MinTemperature, linear.MinValue), new(linear.MaxTemperature, linear.MaxValue)]),
+                    LinearCurve => throw new ExportRefusal("The linear curve's maximum temperature must exceed its minimum."),
+                    GraphCurve graph => Shape(graph.SourceId, graph.Points),
+                    MixCurve mix => Mix(mix),
+                    _ => throw new ExportRefusal($"'{curve.Name}' has a curve type this BIOS cannot represent.")
+                };
+                var result = value.Clamp(0, 100);
+                completed.Add(id, result);
+                return result;
+            }
+            finally
+            {
+                stack.Remove(id);
+            }
+        }
+
+        CurveShape Shape(string? sourceId, IEnumerable<CurvePoint> points)
+        {
+            if (document.CustomSensors.Any(sensor => sensor.Id == sourceId) ||
+                !string.Equals(BiosSource(sourceId, sensors), source, StringComparison.Ordinal))
+                throw new ExportRefusal($"Source '{sourceId ?? "(none)"}' does not map to the selected BIOS source '{source}'.");
+            return FromPoints(points);
+        }
+
+        CurveShape Mix(MixCurve mix)
+        {
+            if (mix.CurveIds.Count == 0)
+                throw new ExportRefusal($"'{mix.Name}' has no inputs.");
+            var inputs = mix.CurveIds.Select(Resolve).ToArray();
+            var breaks = new SortedSet<double>(inputs.SelectMany(input => input.Breaks));
+            if (mix.Function is MixFunction.Min or MixFunction.Max)
+            {
+                var originalBreaks = breaks.ToArray();
+                for (var i = 1; i < originalBreaks.Length; i++)
+                {
+                    var left = originalBreaks[i - 1];
+                    var right = originalBreaks[i];
+                    var leftValues = inputs.Select(input => input.At(left)).ToArray();
+                    var rightValues = inputs.Select(input => input.At(right)).ToArray();
+                    for (var a = 0; a < inputs.Length; a++)
+                        for (var b = a + 1; b < inputs.Length; b++)
+                            AddCrossing(breaks, left, right, leftValues[a] - leftValues[b],
+                                rightValues[a] - rightValues[b]);
+                }
+            }
+            return FromPoints(breaks.Select(t => new CurvePoint(t, MixAt(t))));
+
+            double MixAt(double t)
+            {
+                var values = inputs.Select(input => input.At(t));
+                return mix.Function switch
+                {
+                    MixFunction.Max => values.Max(),
+                    MixFunction.Min => values.Min(),
+                    MixFunction.Average => values.Average(),
+                    MixFunction.Sum => values.Sum(),
+                    MixFunction.Subtract => inputs[0].At(t) - values.Skip(1).Sum(),
+                    _ => throw new ExportRefusal("The mix function is invalid.")
+                };
+            }
+        }
+    }
+
+    private static CurveShape Constant(double value) => FromPoints([new(0, value), new(100, value)]);
+
+    private static CurveShape FromPoints(IEnumerable<CurvePoint> points)
+    {
+        var sorted = points.OrderBy(p => p.Temperature).ToArray();
+        if (sorted.Length == 0 || sorted.Any(p => !double.IsFinite(p.Temperature) || !double.IsFinite(p.Value)) ||
+            sorted.Zip(sorted.Skip(1)).Any(pair => pair.First.Temperature >= pair.Second.Temperature))
+            throw new ExportRefusal("The curve must have finite points with distinct temperatures.");
+        var shape = new CurveShape(sorted);
+        return new CurveShape(shape.Breaks.Where(t => t is > 0 and < 100)
+            .Prepend(0).Append(100).Select(t => new CurvePoint(t, shape.At(t))));
+    }
+
+    private CurveShape Map(Func<double, double> map) =>
+        FromPoints(_points.Select(point => point with { Value = map(point.Value) }));
+
+    private CurveShape Clamp(double minimum, double maximum)
+    {
+        var breaks = new SortedSet<double>(Breaks);
+        for (var i = 1; i < _points.Length; i++)
+        {
+            var left = _points[i - 1];
+            var right = _points[i];
+            AddCrossing(breaks, left.Temperature, right.Temperature, left.Value - minimum, right.Value - minimum);
+            AddCrossing(breaks, left.Temperature, right.Temperature, left.Value - maximum, right.Value - maximum);
+        }
+        return new CurveShape(breaks.Select(t => new CurvePoint(t, Math.Clamp(At(t), minimum, maximum))));
+    }
+
+    private static void AddCrossing(SortedSet<double> breaks, double left, double right, double leftDifference,
+        double rightDifference)
+    {
+        if (leftDifference == 0 || rightDifference == 0 || Math.Sign(leftDifference) == Math.Sign(rightDifference))
+            return;
+        var crossing = double.Lerp(left, right, -leftDifference / (rightDifference - leftDifference));
+        if (crossing > left && crossing < right)
+            breaks.Add(crossing);
+    }
+
+    private static string? BiosSource(string? id, IReadOnlyList<SensorReading>? sensors)
+    {
+        if (id is null)
+            return null;
+        var mapped = id.Trim().ToLowerInvariant() switch
+        {
+            "cpu core" or "cpu package" or "cpu (tctl/tdie)" or "cpu.core" or "cpu.package" or "temp.cpu.package" => "CPU Core",
+            "system" or "motherboard.system" or "temp.board.system" => "System",
+            "mos" or "motherboard.mos" or "temp.board.mos" => "MOS",
+            "chipset a" or "motherboard.chipset" or "temp.board.chipset" => "Chipset A",
+            _ => null
+        };
+        if (mapped is not null)
+            return mapped;
+        var sensor = sensors?.FirstOrDefault(s => s.Id == id && s.Kind == SensorKind.Temperature);
+        return (sensor?.Group, sensor?.Name.Trim().ToLowerInvariant()) switch
+        {
+            ("CPU", "cpu package" or "cpu core" or "cpu (tctl/tdie)") => "CPU Core",
+            ("Motherboard", "system") => "System",
+            ("Motherboard", "mos") => "MOS",
+            ("Motherboard", "chipset a") => "Chipset A",
+            _ => null
+        };
+    }
+}

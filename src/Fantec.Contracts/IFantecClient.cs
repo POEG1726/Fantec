@@ -36,6 +36,7 @@ public interface IFantecClient : IAsyncDisposable
     Task<Document> UndoAsync(CancellationToken ct = default);
     Task<Document> RedoAsync(CancellationToken ct = default);
     Task<Document> DiscardDraftAsync(CancellationToken ct = default);      // back to the active slot
+    Task<Document> RestoreLastUnsavedAsync(CancellationToken ct = default); // swaps it with the current state if that is unsaved too
     Task<Document> DismissDraftNoticeAsync(CancellationToken ct = default);
 
     Task<Document> SaveSlotAsync(int index, CancellationToken ct = default);

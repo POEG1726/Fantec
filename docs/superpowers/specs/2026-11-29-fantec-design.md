@@ -62,7 +62,11 @@ Out of scope now: update checks and translations (no release channel, English on
 4. **Draft recovery** ("Last unsaved"). Every edit is written to a draft journal within 2 s (atomic replace, one `.bak`).
    On start the draft is what runs, so an unsaved change survives a reboot or crash. UI offers Save / Discard.
    Undo/redo 50 steps.
-5. **Profile slots**: 4 empty slots, up to 10, rename, save (confirm overwrite), load, clear. No presets.
+   Loading a slot, importing or discarding while there are unsaved changes first keeps them as **Last unsaved**, a separate
+   entry in the Profiles list that can be restored later and also survives a reboot. Only one is kept; restoring while the
+   current state is unsaved swaps the two. Saving the current state clears nothing else.
+5. **Profile slots**: 4 empty slots, up to 10, rename, save (confirm overwrite), load, clear. No presets. A
+   used slot shows its save date. About lives inside Settings, not in the sidebar.
    A profile holds fans, curves and curve sources; custom sensors, pins and settings are global.
 6. **CLI** and **MCP** for agents. MCP is refused unless enabled in Settings (default off); checked on every call by
    the service. `allowWrites` is separate, default off. MCP never exposes firmware writes, calibration needs allowWrites.

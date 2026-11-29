@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Fantec.Tray</AssemblyName>
+    <RootNamespace>Fantec.Tray</RootNamespace>
+    <ApplicationIcon>../../assets/fantec.ico</ApplicationIcon>
+    <ApplicationManifest>../Fantec.App/app.manifest</ApplicationManifest>
+    <StackTraceSupport>false</StackTraceSupport>
+    <OptimizationPreference>Size</OptimizationPreference>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fantec.Client/Fantec.Client.csproj" />
+  </ItemGroup>
+</Project>

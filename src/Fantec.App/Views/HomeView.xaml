@@ -1,0 +1,217 @@
+<UserControl
+    x:Class="Fantec.App.Views.HomeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Fantec.App.Controls"
+    xmlns:vm="using:Fantec.App.ViewModels">
+    <UserControl.Resources>
+        <DataTemplate x:Key="FanTemplate" x:DataType="vm:FanRow">
+            <Grid Height="36" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0">
+                <Border Background="{ThemeResource FWash}" Opacity="{x:Bind RowOpacity, Mode=OneWay}" />
+                <Grid Padding="12,0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="44" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="*" MinWidth="80" />
+                        <ColumnDefinition Width="52" />
+                        <ColumnDefinition Width="76" />
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="66" />
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="32" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleSwitch MinWidth="44" Margin="0,-4" OffContent="" OnContent="" IsOn="{x:Bind Enabled, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource StrongText}" MaxWidth="128" Text="{x:Bind Name, Mode=OneWay}" />
+                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource FHot}" Visibility="{x:Bind AlertVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="2" Height="30" VerticalAlignment="Center" FontSize="13" Padding="10,0,0,0" HorizontalAlignment="Stretch" ItemsSource="{x:Bind Choices, Mode=OneWay}" SelectedItem="{x:Bind Choice, Mode=OneWay}" SelectionChanged="OnCurveChosen" AutomationProperties.Name="Curve" />
+                    <ProgressBar Grid.Column="3" Height="6" CornerRadius="3" Maximum="100" Value="{x:Bind DutyValue, Mode=OneWay}" Visibility="{x:Bind BarVisibility, Mode=OneWay}" AutomationProperties.Name="Output" />
+                    <Slider Grid.Column="3" VerticalAlignment="Center" Maximum="100" Value="{x:Bind ManualDuty, Mode=TwoWay}" Visibility="{x:Bind ManualVisibility, Mode=OneWay}" AutomationProperties.Name="Manual duty" PointerCaptureLost="OnManualReleased" KeyUp="OnManualKeyUp" />
+                    <TextBlock Grid.Column="4" Style="{StaticResource StrongText}" FontSize="14" HorizontalAlignment="Right" Text="{x:Bind Duty, Mode=OneWay}" />
+                    <TextBlock Grid.Column="5" Style="{StaticResource BodyText}" HorizontalAlignment="Right" Text="{x:Bind Rpm, Mode=OneWay}" />
+                    <TextBlock Grid.Column="6" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="{x:Bind Offset, Mode=OneWay}" />
+                    <TextBlock Grid.Column="7" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="{x:Bind StepUp, Mode=OneWay}" />
+                    <TextBlock Grid.Column="8" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="{x:Bind StepDown, Mode=OneWay}" />
+                    <TextBlock Grid.Column="9" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="{x:Bind Minimum, Mode=OneWay}" />
+                    <Button Grid.Column="10" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="30" Padding="0" Click="OnFanDetails" AutomationProperties.Name="Fan settings" ToolTipService.ToolTip="Fan settings">
+                        <FontIcon Glyph="&#xE713;" FontSize="14" />
+                    </Button>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Padding="16,0,16,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="120" />
+            <RowDefinition Height="310" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="132" />
+            </Grid.ColumnDefinitions>
+            <ItemsRepeater x:Name="Tiles">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout MinItemWidth="132" MinItemHeight="64" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SensorTile">
+                        <Border Style="{StaticResource CardStyle}" Height="64" Padding="12,8">
+                            <Grid>
+                                <TextBlock Style="{StaticResource SubText}" VerticalAlignment="Top" Text="{x:Bind Name, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource StrongText}" FontSize="19" VerticalAlignment="Bottom" Text="{x:Bind Value, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource SubText}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Text="{x:Bind Range, Mode=OneWay}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+            <Button Grid.Column="1" Height="64" VerticalAlignment="Top" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnAllSensors">
+                <StackPanel Spacing="2">
+                    <TextBlock Style="{StaticResource StrongText}" Text="All sensors" />
+                    <TextBlock x:Name="SensorCount" Style="{StaticResource SubText}" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="32" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Padding="12,0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="44" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="*" MinWidth="80" />
+                        <ColumnDefinition Width="52" />
+                        <ColumnDefinition Width="76" />
+                        <ColumnDefinition Width="68" />
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="66" />
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="32" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource SubText}" Text="Control" />
+                    <TextBlock Grid.Column="1" Style="{StaticResource SubText}" Text="Fan" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource SubText}" Text="Curve" />
+                    <TextBlock Grid.Column="3" Style="{StaticResource SubText}" Text="Output" />
+                    <TextBlock Grid.Column="4" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="Duty" />
+                    <TextBlock Grid.Column="5" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="Speed" />
+                    <TextBlock Grid.Column="6" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="Offset" />
+                    <TextBlock Grid.Column="7" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="Step up" />
+                    <TextBlock Grid.Column="8" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="Step down" />
+                    <TextBlock Grid.Column="9" Style="{StaticResource SubText}" HorizontalAlignment="Right" Text="Minimum" />
+                </Grid>
+                <ScrollViewer Grid.Row="1">
+                    <StackPanel>
+                        <ItemsControl x:Name="MainFans" ItemTemplate="{StaticResource FanTemplate}" />
+                        <TextBlock x:Name="NoFans" Style="{StaticResource SubText}" Margin="12,16" TextWrapping="Wrap" />
+                        <Button x:Name="HiddenToggle" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Height="36" Padding="12,0" CornerRadius="0" Click="OnToggleHidden">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon x:Name="HiddenChevron" Glyph="&#xE76C;" FontSize="11" />
+                                <TextBlock x:Name="HiddenLabel" Style="{StaticResource BodyText}" />
+                            </StackPanel>
+                        </Button>
+                        <ItemsControl x:Name="HiddenFans" ItemTemplate="{StaticResource FanTemplate}" Visibility="Collapsed" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="350" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="44" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Style="{StaticResource StrongText}" Margin="12,0" Text="Curves" />
+                    <DropDownButton Style="{x:Null}" FontSize="13" Padding="10,4" MinHeight="30" Margin="0,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center" Content="New curve">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Graph" Tag="graph" Click="OnNewCurve" />
+                                <MenuFlyoutItem Text="Linear" Tag="linear" Click="OnNewCurve" />
+                                <MenuFlyoutItem Text="Mix" Tag="mix" Click="OnNewCurve" />
+                                <MenuFlyoutItem Text="Trigger" Tag="trigger" Click="OnNewCurve" />
+                                <MenuFlyoutItem Text="Flat" Tag="flat" Click="OnNewCurve" />
+                                <MenuFlyoutItem Text="Sync" Tag="sync" Click="OnNewCurve" />
+                                <MenuFlyoutItem Text="Auto" Tag="auto" Click="OnNewCurve" />
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel>
+                            <TextBlock x:Name="NoCurves" Style="{StaticResource SubText}" Margin="12,16" TextWrapping="Wrap" Text="No curves yet. Create one, then choose it for a fan." />
+                            <ItemsControl x:Name="CurveList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CurveRow">
+                                        <Button Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="0" Height="44" CornerRadius="0" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0" Click="OnSelectCurve">
+                                            <Grid>
+                                                <Border Background="{ThemeResource FWash}" Opacity="{x:Bind SelectedOpacity, Mode=OneWay}" />
+                                                <Grid Padding="12,0" ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="90" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="40" />
+                                                        <ColumnDefinition Width="52" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Style="{StaticResource StrongText}" Text="{x:Bind Name, Mode=OneWay}" />
+                                                    <TextBlock Grid.Column="1" Style="{StaticResource SubText}" Text="{x:Bind Source, Mode=OneWay}" />
+                                                    <TextBlock Grid.Column="2" Style="{StaticResource StrongText}" HorizontalAlignment="Right" Text="{x:Bind Output, Mode=OneWay}" />
+                                                    <Polyline Grid.Column="3" Height="24" VerticalAlignment="Center" Stroke="{ThemeResource FAccent}" StrokeThickness="1.5" Points="{x:Bind Points, Mode=OneWay}" />
+                                                </Grid>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16,12">
+                <Grid x:Name="EditorArea" ColumnSpacing="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="250" />
+                    </Grid.ColumnDefinitions>
+                    <Grid RowSpacing="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="32" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBox x:Name="CurveName" MinWidth="120" MaxWidth="220" Height="32" HorizontalAlignment="Left" FontWeight="SemiBold" LostFocus="OnRenameCurve" KeyDown="OnCurveNameKey" AutomationProperties.Name="Curve name" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                            <TextBlock x:Name="CurveType" Style="{StaticResource SubText}" />
+                            <Button Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0" Click="OnDuplicateCurve" AutomationProperties.Name="Duplicate curve" ToolTipService.ToolTip="Duplicate">
+                                <FontIcon Glyph="&#xE8C8;" FontSize="14" />
+                            </Button>
+                            <Button Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0" Click="OnDeleteCurve" AutomationProperties.Name="Delete curve" ToolTipService.ToolTip="Delete">
+                                <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                            </Button>
+                        </StackPanel>
+                        <controls:CurveEditor x:Name="Editor" Grid.Row="1" />
+                        <StackPanel x:Name="NoPlot" Grid.Row="1" VerticalAlignment="Center" Spacing="8" />
+                    </Grid>
+                    <ScrollViewer Grid.Column="1">
+                        <StackPanel x:Name="Parameters" Spacing="6" Padding="0,0,12,0" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

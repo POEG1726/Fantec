@@ -75,21 +75,78 @@ internal sealed class AssistedTachometerGuard(IEnumerable<string> expected)
 
 internal static class AssistedSafety
 {
-    public static string? Restore(IControlBackend backend, IEnumerable<(string Id, double? Duty)> priorOutputs)
+    public static string? Restore(IControlBackend backend, IEnumerable<(Fan Fan, double? Duty)> priorOutputs)
     {
         string? failure = null;
-        foreach (var (id, duty) in priorOutputs)
+        foreach (var (fan, duty) in priorOutputs)
         {
             try
             {
-                backend.SetDuty(id, duty);
+                backend.SetDuty(fan.Id, duty);
             }
             catch (Exception error)
             {
-                failure ??= $"Could not restore output '{id}': {error.Message}";
+                failure ??= $"Could not restore output '{fan.DisplayName}'. {error.Message}";
             }
         }
 
         return failure;
+    }
+}
+
+internal sealed record ProtectedCoolingFan(Fan Fan, string? Tachometer, double? RecoveryDuty);
+
+internal sealed class AssistedCoolingGuard
+{
+    private readonly ProtectedCoolingFan[] _protected;
+
+    public AssistedCoolingGuard(IControlBackend backend, IReadOnlyList<Fan> fans, double pumpMinimum)
+    {
+        var detected = backend.Fans.ToDictionary(fan => fan.Id, StringComparer.Ordinal);
+        _protected = fans.Where(fan => (fan.Role is FanRole.CpuCooler or FanRole.Pump) && detected.ContainsKey(fan.Id))
+            .Select(fan => new ProtectedCoolingFan(fan, fan.SpeedSensorId ?? detected[fan.Id].SpeedSensorId,
+                backend.GetEffectiveDuty(fan.Id) >= pumpMinimum ? backend.GetDuty(fan.Id) : 100)).ToArray();
+    }
+
+    public IEnumerable<string> Tachometers => _protected.Where(fan => fan.Fan.Role == FanRole.Pump || fan.Fan.SpeedSensorId is not null)
+        .Select(fan => fan.Tachometer).OfType<string>();
+    public ProtectedCoolingFan? Pump(string id) => _protected.FirstOrDefault(fan => fan.Fan.Id == id && fan.Fan.Role == FanRole.Pump);
+    public Fan? FanForTachometer(string id) => _protected.FirstOrDefault(fan => fan.Tachometer == id)?.Fan;
+
+    public ProtectedCoolingFan[] StoppedPumps(IReadOnlyDictionary<string, double> values) =>
+        _protected.Where(fan => fan.Fan.Role == FanRole.Pump && IsStopped(fan, values)).ToArray();
+
+    public static string PumpStopMessage(IReadOnlyList<ProtectedCoolingFan> pumps, string operation) => pumps.Count == 1
+        ? $"Pump '{pumps[0].Fan.DisplayName}' stopped during {operation}."
+        : $"Pumps {string.Join(", ", pumps.Select(pump => $"'{pump.Fan.DisplayName}'"))} stopped during {operation}.";
+
+    public IEnumerable<Fan> StoppedCpuCoolers(IReadOnlyDictionary<string, double> values) =>
+        _protected.Where(fan => fan.Fan.Role == FanRole.CpuCooler && IsStopped(fan, values)).Select(fan => fan.Fan);
+
+    private static bool IsStopped(ProtectedCoolingFan fan, IReadOnlyDictionary<string, double> values) =>
+        fan.Tachometer is { } id && values.TryGetValue(id, out var rpm) && rpm == 0;
+}
+
+internal sealed class AssistedSampleClock(IControlBackend backend)
+{
+    private long? _prior = backend.TachometerSequence;
+    private double _seconds;
+
+    public double Read(TimeSpan elapsed)
+    {
+        _seconds += elapsed.TotalSeconds;
+        if (backend.TachometerSequence is long sequence && sequence == _prior)
+            return 0;
+
+        _prior = backend.TachometerSequence;
+        var seconds = _seconds;
+        _seconds = 0;
+        return seconds;
+    }
+
+    public void Reset()
+    {
+        _prior = backend.TachometerSequence;
+        _seconds = 0;
     }
 }

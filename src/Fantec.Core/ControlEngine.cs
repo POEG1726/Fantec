@@ -199,12 +199,22 @@ public sealed class ControlEngine
     public Fan FindFan(string id) => Document.Fans.FirstOrDefault(fan => fan.Id == id)
         ?? throw new FantecException(ErrorCode.NotFound, $"Fan '{id}' was not found.");
 
+    public Document UpsertFan(Fan requested)
+    {
+        RequireIdle();
+        var current = FindFan(requested.Id);
+        var fan = requested with { Name = DocumentValidation.Nickname(requested.Name), SystemName = current.SystemName };
+        if ((current.Role == FanRole.Pump) != (fan.Role == FanRole.Pump))
+            fan = fan with { Calibration = null, StartDuty = 0, StopDuty = 0 };
+        return Store.Edit(doc => doc with { Fans = doc.Fans.Select(x => x.Id == fan.Id ? fan : x).ToArray() });
+    }
+
     public void StartCalibration(IReadOnlyList<string> fanIds)
     {
         RequireAssistedReady();
         var selected = SelectFans(fanIds);
         calibration = new BatchCalibration(backend, selected, Document.Settings, clock,
-            sensor => LogIgnoredTemperature("calibration", sensor));
+            sensor => LogIgnoredTemperature("calibration", sensor), Document.Fans);
         Log(EventLevel.Info, "Fan calibration started.");
     }
 
@@ -219,7 +229,7 @@ public sealed class ControlEngine
     {
         RequireAssistedReady();
         pairing = new AutoPairing(backend, SelectFans(fanIds), Document.Settings,
-            sensor => LogIgnoredTemperature("pairing", sensor));
+            sensor => LogIgnoredTemperature("pairing", sensor), Document.Fans);
         Log(EventLevel.Info, "Automatic fan pairing started.");
     }
 
@@ -250,8 +260,9 @@ public sealed class ControlEngine
         DocumentValidation.Require(ids.Count > 0, "Select at least one fan.");
         var installed = backend.Fans.Select(x => x.Id).ToHashSet();
         var selection = ids.Distinct().Select(FindFan).ToArray();
-        if (selection.Any(x => !installed.Contains(x.Id)))
-            throw new FantecException(ErrorCode.NotFound, "One or more selected fan controls are unavailable.");
+        var missing = selection.FirstOrDefault(fan => !installed.Contains(fan.Id));
+        if (missing is not null)
+            throw new FantecException(ErrorCode.NotFound, $"Fan '{missing.DisplayName}' is unavailable.");
         return selection;
     }
 
@@ -391,7 +402,8 @@ public sealed class ControlEngine
             {
                 reading = reading with { Duty = duty, Target = duty, Status = duty is null ? FanStatus.Firmware : FanStatus.Calibrating };
             }
-            else if (firmware || (!fan.Enabled && boost is null && overrideDuty is null))
+            else if (firmware || (boost is null && overrideDuty is null &&
+                (!fan.Enabled || (!criticalNow && fan.ManualDuty is null && string.IsNullOrEmpty(fan.CurveId)))))
             {
                 if (duty is not null) backend.SetDuty(fan.Id, null);
                 fans.Remove(fan.Id);
@@ -416,9 +428,11 @@ public sealed class ControlEngine
 
                 if (!double.IsFinite(value)) { value = 100; status = FanStatus.SensorMissing; }
                 var direct = status is FanStatus.Critical or FanStatus.SensorMissing;
-                var target = direct ? value : Pipeline(fan, state, value, previous, rpm, now, status);
+                var pumpFloor = fan.Role == FanRole.Pump ? doc.Settings.PumpMinimumDuty : 0;
+                var target = direct ? value : Pipeline(fan, state, value, previous, rpm, now, status, pumpFloor);
                 var applied = direct ? target : Math.Clamp(target, Math.Max(0, previous - fan.StepDown * settle),
                     Math.Min(100, previous + fan.StepUp * settle));
+                applied = Math.Max(applied, pumpFloor);
 
                 if (rpm == 0 && applied > 0 && applied >= fan.StartDuty)
                 {
@@ -432,7 +446,7 @@ public sealed class ControlEngine
                     if ((now - state.StoppedSince.Value).TotalSeconds >= 5 && !state.StallAlerted)
                     {
                         state.StallAlerted = true;
-                        Log(EventLevel.Error, $"Fan '{fan.Name}' has stalled.", fan.Id);
+                        Log(EventLevel.Error, $"Fan '{fan.DisplayName}' has stalled.", fan.Id);
                     }
                 }
                 else
@@ -486,7 +500,7 @@ public sealed class ControlEngine
     }
 
     private static double Pipeline(Fan fan, OperatingState state, double value, double previous, double? rpm,
-        DateTimeOffset now, FanStatus status)
+        DateTimeOffset now, FanStatus status, double pumpFloor)
     {
         var target = status is FanStatus.Override or FanStatus.Boost ? value : ControlMath.Offset(value, fan.Offset, fan.OffsetMode);
         if (!double.IsFinite(target)) return 100;
@@ -499,8 +513,10 @@ public sealed class ControlEngine
             if (target > region.From && target < end)
                 target = target - region.From < end - target ? region.From : end;
         }
-        target = Math.Clamp(target, fan.MinDuty, fan.MaxDuty);
-        if (target <= fan.StopDuty && fan.MinDuty <= fan.StopDuty)
+        var minimum = Math.Max(fan.MinDuty, pumpFloor);
+        var maximum = Math.Max(fan.MaxDuty, minimum);
+        target = Math.Clamp(target, minimum, maximum);
+        if (fan.Role != FanRole.Pump && target <= fan.StopDuty && minimum <= fan.StopDuty)
         {
             state.KickSince = null;
             return 0;
@@ -511,7 +527,7 @@ public sealed class ControlEngine
             return target;
         }
         state.KickSince ??= now;
-        return Math.Min(fan.MaxDuty, Math.Max(target, fan.StartDuty + (now - state.KickSince.Value).TotalSeconds * 5));
+        return Math.Min(maximum, Math.Max(target, fan.StartDuty + (now - state.KickSince.Value).TotalSeconds * 5));
     }
 
     private static double DutyForRpm(Calibration? calibration, double rpm, double previous)
@@ -559,7 +575,7 @@ public sealed class ControlEngine
         if (!state.DriftAlerted && (now - state.DriftSince.Value).TotalSeconds >= 10)
         {
             state.DriftAlerted = true;
-            Log(EventLevel.Warning, $"Fan '{fan.Name}' differs from its calibrated speed.", fan.Id);
+            Log(EventLevel.Warning, $"Fan '{fan.DisplayName}' differs from its calibrated speed.", fan.Id);
         }
     }
 

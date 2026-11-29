@@ -7,9 +7,9 @@ namespace Fantec.Cli;
 
 internal static class HumanOutput
 {
-    public static string Format(JsonElement result, Command command) => command.Method switch
+    public static string Format(JsonElement result, Command command, IReadOnlyList<Fan> fans) => command.Method switch
     {
-        "getSnapshot" => SnapshotText(Read<Snapshot>(result)),
+        "getSnapshot" => SnapshotText(Read<Snapshot>(result), fans),
         "getHistory" => HistoryText(Read<History>(result)),
         "getEvents" => EventText(Read<IReadOnlyList<EventEntry>>(result)),
         "evaluateCurve" => result.ValueKind == JsonValueKind.Null ? "Curve output unavailable." : $"Curve output {result.GetDouble():0.###}",
@@ -23,8 +23,11 @@ internal static class HumanOutput
     private static T Read<T>(JsonElement result) =>
         result.Deserialize(FantecJsonContext.Type<T>()) ?? throw new JsonException("Service returned an empty result.");
 
-    private static string SnapshotText(Snapshot snapshot)
+    private static string SnapshotText(Snapshot snapshot, IReadOnlyList<Fan> fans)
     {
+        var names = fans.ToDictionary(fan => fan.Id, fan => fan.DisplayName);
+        string Label(string id) => names.TryGetValue(id, out var name) && name != id ? $"{name} ({id})" : id;
+
         StringBuilder text = new();
         text.AppendLine($"{(snapshot.Simulated ? "Simulator" : "Hardware")}  {(snapshot.Paused ? "Paused" : "Running")}  {snapshot.When:u}");
         if (snapshot.BoostSecondsRemaining is { } boost)
@@ -32,9 +35,9 @@ internal static class HumanOutput
         if (snapshot.Fans.Count > 0)
         {
             text.AppendLine();
-            text.AppendLine($"{"Fan ID",-25} {"RPM",8} {"Applied",8} {"Target",8}  Status");
+            text.AppendLine($"{"Fan (ID)",-30} {"RPM",8} {"Applied",8} {"Target",8}  Status");
             foreach (var fan in snapshot.Fans)
-                text.AppendLine($"{fan.Id,-25} {Value(fan.Rpm),8} {Value(fan.Duty, "%"),8} {Value(fan.Target, "%"),8}  {fan.Status}");
+                text.AppendLine($"{Label(fan.Id),-30} {Value(fan.Rpm),8} {Value(fan.Duty, "%"),8} {Value(fan.Target, "%"),8}  {fan.Status}");
         }
         foreach (var group in snapshot.Sensors.GroupBy(sensor => sensor.Group))
         {
@@ -53,11 +56,11 @@ internal static class HumanOutput
         if (snapshot.Calibration.Running)
             text.AppendLine($"Calibration {snapshot.Calibration.Percent:0.#}%  {Value(snapshot.Calibration.SecondsRemaining, " s")} remaining");
         foreach (var fan in snapshot.Calibration.Fans)
-            text.AppendLine($"  {fan.FanId}  {fan.Phase}  {fan.Duty:0.#}%  {Value(fan.Rpm, " RPM")}  {fan.Error}");
+            text.AppendLine($"  {Label(fan.FanId)}  {fan.Phase}  {fan.Duty:0.#}%  {Value(fan.Rpm, " RPM")}  {fan.Error}");
         if (snapshot.Pairing.Running)
-            text.AppendLine($"Pairing {snapshot.Pairing.Percent:0.#}%  {snapshot.Pairing.CurrentFanId}");
+            text.AppendLine($"Pairing {snapshot.Pairing.Percent:0.#}%  {(snapshot.Pairing.CurrentFanId is { } fanId ? Label(fanId) : "")}");
         foreach (var pair in snapshot.Pairing.Results)
-            text.AppendLine($"  {pair.FanId}  {pair.SpeedSensorId ?? "unpaired"}  {pair.Confidence:P0}");
+            text.AppendLine($"  {Label(pair.FanId)}  {pair.SpeedSensorId ?? "unpaired"}  {pair.Confidence:P0}");
         return text.ToString().TrimEnd();
     }
 
@@ -75,7 +78,7 @@ internal static class HumanOutput
         foreach (var fan in document.Fans.OrderBy(fan => fan.Order))
         {
             var target = fan.Enabled ? fan.ManualDuty is { } duty ? Value(duty, "%") : fan.CurveId ?? "no curve" : "firmware";
-            text.AppendLine($"  {fan.Name,-24} {fan.Id,-20} {target,-16} {fan.SpeedSensorId ?? "unpaired"}");
+            text.AppendLine($"  {fan.DisplayName,-24} {fan.Id,-20} {target,-16} {fan.SpeedSensorId ?? "unpaired"}");
         }
         text.AppendLine();
         text.AppendLine($"Curves ({document.Curves.Count})");

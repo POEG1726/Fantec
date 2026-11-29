@@ -54,7 +54,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
 
         output.WriteLine($"{count} fans, {elapsed} simulated seconds.");
         Assert.True(operation.Succeeded, string.Join(", ", progress.Fans.Select(fan => fan.Error ?? fan.Phase.ToString())));
-        Assert.InRange(elapsed, 65, 100);
+        Assert.InRange(elapsed, 65, 120);
         Assert.Equal(100, progress.Percent);
         Assert.Equal(count, operation.Results.Count);
         Assert.All(fans.Where(fan => fan.Role is FanRole.CpuCooler or FanRole.Pump), fan => Assert.Contains(fan.Id, reachedFullFirst));
@@ -94,6 +94,44 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
 
         Assert.True(operation.Succeeded);
         Assert.True(complementaryTicks >= 180);
+    }
+
+    [Theory]
+    [InlineData(17, 155)]
+    [InlineData(73, 116)]
+    public void NineFanSweepRemainsAccurateWithSlowSpinupAndHigherThresholds(int seed, int maximumSeconds)
+    {
+        SimulatedFanSpec Variant(SimulatedFanSpec spec) => (seed, spec.Id) switch
+        {
+            (17, "cpu" or "gpu2" or "front2") => spec with { Inertia = .82 },
+            (73, "cpu") => spec with { StartDuty = 40, StopDuty = 30 },
+            (73, "front1") => spec with { StartDuty = 39, StopDuty = 26 },
+            _ => spec
+        };
+
+        var clock = new TestClock();
+        var backend = new SimulatorBackend(clock, seed, Variant);
+        var fans = PairedFans(backend, 9);
+        backend.SetDuty("cpu", 51);
+        var operation = new BatchCalibration(backend, fans, new Settings(), clock);
+        var ticks = 0;
+        while (operation.IsRunning && ticks < (maximumSeconds + 1) * 4)
+        {
+            Advance(backend, clock, operation.Tick);
+            Assert.True(fans.Count(fan => backend.GetEffectiveDuty(fan.Id) >= 90) <= 5);
+            ticks++;
+        }
+
+        Assert.True(operation.Succeeded, operation.Progress.Fans[0].Error);
+        Assert.InRange(ticks * Tick.TotalSeconds, 65, maximumSeconds + 1);
+        foreach (var spec in SimulatorBackend.FanSpecifications.Take(fans.Length).Select(Variant))
+        {
+            var result = operation.Results[spec.Id];
+            Assert.InRange(result.StartDuty, spec.StartDuty - 2, spec.StartDuty + 2);
+            Assert.InRange(result.StopDuty, spec.StopDuty - 2, spec.StopDuty + 2);
+            AssertTable(spec, result.Rising, rising: true);
+            AssertTable(spec, result.Falling, rising: false);
+        }
     }
 
     [Theory]
@@ -156,6 +194,8 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
             Assert.False(fan.Enabled);
             Assert.Null(fan.SpeedSensorId);
             Assert.Null(backend.GetDuty(fan.Id));
+            Assert.Equal("", fan.Name);
+            Assert.Equal(backend.Fans.Single(detected => detected.Id == fan.Id).Name, fan.SystemName);
         });
 
         Assert.Equal(25, backend.ReadSensors().Count(sensor => sensor.Kind == SensorKind.Temperature));
@@ -165,6 +205,34 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
         Assert.Equal(9, demo.Fans.Count(fan => fan.Enabled && fan.SpeedSensorId is not null));
         Assert.All(demo.Slots, slot => Assert.False(slot.HasData));
         Assert.All(demo.Fans.Where(fan => fan.Enabled), fan => Assert.Contains(demo.Curves, curve => curve.Id == fan.CurveId));
+    }
+
+    [Fact]
+    public void TachometerUpdatesOncePerSecondAndPumpRunsAtSixtyPercent()
+    {
+        var a = new SimulatorBackend(seed: 17);
+        var b = new SimulatorBackend(seed: 17);
+        foreach (var backend in new[] { a, b })
+            backend.SetDuty("pump", 60);
+
+        for (var second = 0; second < 4; second++)
+        {
+            var prior = a.ReadSensors().Single(sensor => sensor.Id == "rpm.pump").Value;
+            for (var tick = 0; tick < 3; tick++)
+            {
+                a.Advance(Tick);
+                Assert.Equal((long)second, a.TachometerSequence);
+                Assert.Equal(prior, a.ReadSensors().Single(sensor => sensor.Id == "rpm.pump").Value);
+            }
+
+            a.Advance(Tick);
+            b.Advance(TimeSpan.FromSeconds(1));
+            var rpm = a.ReadSensors().Single(sensor => sensor.Id == "rpm.pump").Value!.Value;
+            Assert.Equal((long)second + 1, a.TachometerSequence);
+            Assert.Equal(rpm, Math.Round(rpm));
+            Assert.Equal(rpm, b.ReadSensors().Single(sensor => sensor.Id == "rpm.pump").Value);
+            Assert.True(rpm > 0);
+        }
     }
 
     [Fact]
@@ -186,7 +254,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
         output.WriteLine($"{fans.Count} fans paired in {elapsed} simulated seconds.");
         Assert.True(operation.Succeeded, operation.Error);
         Assert.Equal(100, operation.Progress.Percent);
-        Assert.InRange(elapsed, 65, 145);
+        Assert.InRange(elapsed, 65, 165);
         Assert.Equal(fans.Count, operation.Progress.Results.Count);
         foreach (var result in operation.Progress.Results)
         {
@@ -208,7 +276,7 @@ public sealed class AssistedSetupTests(ITestOutputHelper output)
         var clock = new TestClock();
         var backend = new SimulatorBackend(clock);
         backend.SetDuty("cpu", 53);
-        var operation = new AutoPairing(backend, backend.CreateDocument().Fans, new Settings());
+        var operation = new AutoPairing(backend, [backend.CreateDocument().Fans[0]], new Settings());
         Advance(backend, clock, operation.Tick);
         Assert.NotEqual(53, backend.GetDuty("cpu"));
         operation.Cancel();

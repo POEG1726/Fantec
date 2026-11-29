@@ -26,6 +26,7 @@ internal sealed class LhmBackend : IDisposable
     private readonly PowerNotification _powerNotification;
     private readonly Dictionary<string, IControl> _owned = new(StringComparer.Ordinal);
     private Dictionary<string, ISensor> _controls = new(StringComparer.Ordinal);
+    private BackendFan[] _fanDescriptions = [];
     private bool _suspended;
     private bool _disposed;
     private long _powerEpoch;
@@ -72,7 +73,7 @@ internal sealed class LhmBackend : IDisposable
         lock (_gate)
         {
             if (_suspended)
-                return State(fans: DescribeFans(), sensors: []);
+                return State(fans: _fanDescriptions, sensors: []);
             var parts = Flatten(_computer.Hardware).Where(Include).ToArray();
             var now = _clock.GetTimestamp();
             var pollStorage = _lastStoragePoll is not { } last ||
@@ -92,6 +93,12 @@ internal sealed class LhmBackend : IDisposable
                     _owned.Remove(pair.Key);
                 }
             _controls = discovered;
+            _fanDescriptions = FanControlNames.Resolve(
+                discovered.Values.Select(sensor => new FanControlLabel(
+                    Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Hardware.Name, sensor.Index,
+                    sensor.Name, Group(sensor.Hardware))).ToArray(),
+                sensors.Where(sensor => sensor.SensorType == SensorType.Fan).Select(sensor => new FanSpeedLabel(
+                    Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Index, sensor.Name)).ToArray());
             var readings = sensors.Where(sensor => sensor.SensorType is SensorType.Temperature or SensorType.Fan)
                 .DistinctBy(Id).Select(sensor => new SensorReading
                 {
@@ -101,7 +108,7 @@ internal sealed class LhmBackend : IDisposable
                     Kind = sensor.SensorType == SensorType.Fan ? SensorKind.FanSpeed : SensorKind.Temperature,
                     Value = Finite(sensor.Value)
                 }).ToArray();
-            return State(DescribeFans(), readings);
+            return State(_fanDescriptions, readings);
         }
     }
 
@@ -183,7 +190,8 @@ internal sealed class LhmBackend : IDisposable
             }
             catch (Exception exception)
             {
-                failures.Add(new IOException($"Could not restore '{pair.Key}'.", exception));
+                var name = _fanDescriptions.FirstOrDefault(fan => fan.Id == pair.Key)?.Name ?? pair.Key;
+                failures.Add(new IOException($"Could not restore '{name}'.", exception));
             }
         if (failures.Count != 0)
             throw new AggregateException("One or more controls could not be restored.", failures);
@@ -209,9 +217,6 @@ internal sealed class LhmBackend : IDisposable
         disk.Storage.BusType == StorageBusType.BusTypeUsb ||
         disk.Storage.StorageControllerType == StorageControllerType.UASP ||
         disk.Storage.Model?.Contains("USB Device", StringComparison.OrdinalIgnoreCase) == true;
-
-    private BackendFan[] DescribeFans() =>
-        _controls.Select(pair => new BackendFan(pair.Key, pair.Value.Name, Role(pair.Value))).ToArray();
 
     private HardwareReply State(BackendFan[]? fans = null, SensorReading[]? sensors = null)
     {
@@ -252,11 +257,7 @@ internal sealed class LhmBackend : IDisposable
         _ => part.Parent is { } parent ? Group(parent) : "Motherboard"
     };
 
-    private static FanRole Role(ISensor sensor) =>
-        sensor.Name.Contains("pump", StringComparison.OrdinalIgnoreCase) ? FanRole.Pump :
-        Group(sensor.Hardware) == "GPU" ? FanRole.Gpu :
-        Group(sensor.Hardware) == "CPU" || sensor.Name.Contains("cpu", StringComparison.OrdinalIgnoreCase)
-            ? FanRole.CpuCooler : FanRole.Case;
+
 }
 
 internal sealed class PowerNotification : IDisposable

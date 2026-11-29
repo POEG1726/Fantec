@@ -55,25 +55,37 @@ public sealed class DocumentStore
 
     internal void DiscoverFans(IReadOnlyList<BackendFan> detected)
     {
-        var known = Current.Fans.Select(fan => fan.Id).ToHashSet();
-        var added = detected.Where(fan => known.Add(fan.Id)).ToArray();
-        if (added.Length == 0) return;
-
-        IReadOnlyList<Fan> Append(IReadOnlyList<Fan> fans)
+        var controls = detected.DistinctBy(fan => fan.Id).ToDictionary(fan => fan.Id);
+        IReadOnlyList<Fan> UpdateFans(IReadOnlyList<Fan> fans)
         {
-            var existing = fans.Select(fan => fan.Id).ToHashSet();
-            var order = fans.Count == 0 ? 0 : fans.Max(fan => fan.Order) + 1;
-            var additions = added.Where(fan => existing.Add(fan.Id)).Select(fan =>
-                new Fan { Id = fan.Id, Name = fan.Name, Role = fan.Role, Order = order++ }).ToArray();
-            return additions.Length == 0 ? fans : [.. fans, .. additions];
+            var updated = fans.Select(fan =>
+            {
+                if (!controls.TryGetValue(fan.Id, out var control)) return fan;
+                var name = fan.Name.Trim();
+                if (fan.SystemName.Length == 0 && name.Equals(control.Name, StringComparison.Ordinal)) name = "";
+                return fan.SystemName == control.Name && fan.Name == name
+                    ? fan : fan with { Name = name, SystemName = control.Name };
+            }).ToArray();
+            var present = fans.Select(fan => fan.Id).ToHashSet();
+            long order = fans.Count == 0 ? 0 : (long)fans.Max(fan => fan.Order) + 1;
+            var additions = controls.Values.Where(control => !present.Contains(control.Id)).Select(control =>
+                new Fan
+                {
+                    Id = control.Id, Name = "", SystemName = control.Name, Role = control.Role,
+                    Order = (int)Math.Min(order++, int.MaxValue)
+                }).ToArray();
+            if (additions.Length != 0) return [.. updated, .. additions];
+            return updated.SequenceEqual(fans) ? fans : updated;
         }
 
-        ProfileData UpdateProfile(ProfileData profile) => profile with { Fans = Append(profile.Fans) };
+        var currentFans = UpdateFans(Current.Fans);
+        if (ReferenceEquals(currentFans, Current.Fans)) return;
+        ProfileData UpdateProfile(ProfileData profile) => profile with { Fans = UpdateFans(profile.Fans) };
 
-        // Treat discovery as inventory, so loading an older profile or using undo keeps the new controls.
+        // System names and inventory belong to the backend, including in saved profiles and undo history.
         Journal UpdateJournal(Journal journal) => journal with
         {
-            Current = journal.Current with { Fans = Append(journal.Current.Fans) },
+            Current = journal.Current with { Fans = UpdateFans(journal.Current.Fans) },
             Baseline = UpdateProfile(journal.Baseline),
             Slots = journal.Slots.Select(slot => slot.Profile is { } profile
                 ? slot with { Profile = UpdateProfile(profile) } : slot).ToArray(),
@@ -182,11 +194,17 @@ public sealed class DocumentStore
     public Document Import(Document document)
     {
         DocumentValidation.Validate(document);
+        var systemNames = Current.Fans.ToDictionary(fan => fan.Id, fan => fan.SystemName);
+        var importedFans = document.Fans.Select(fan => fan with
+        {
+            Name = DocumentValidation.Nickname(fan.Name),
+            SystemName = systemNames.GetValueOrDefault(fan.Id, fan.SystemName)
+        }).ToArray();
         return Commit(Keep(state) with
         {
             Current = Current with
             {
-                Fans = document.Fans,
+                Fans = importedFans,
                 Curves = document.Curves,
                 CustomSensors = document.CustomSensors,
                 Settings = document.Settings with

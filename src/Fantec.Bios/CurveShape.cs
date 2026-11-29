@@ -14,16 +14,24 @@ internal sealed class CurveShape
     {
         if (temperature <= _points[0].Temperature)
             return _points[0].Value;
-        for (var i = 1; i < _points.Length; i++)
+        if (temperature >= _points[^1].Temperature)
+            return _points[^1].Value;
+        var lower = 1;
+        var upper = _points.Length - 1;
+        while (lower < upper)
         {
-            var right = _points[i];
-            if (temperature > right.Temperature)
-                continue;
-            var left = _points[i - 1];
-            var fraction = (temperature - left.Temperature) / (right.Temperature - left.Temperature);
-            return double.Lerp(left.Value, right.Value, fraction);
+            var middle = (lower + upper) / 2;
+            if (temperature > _points[middle].Temperature)
+                lower = middle + 1;
+            else
+                upper = middle;
         }
-        return _points[^1].Value;
+        var right = _points[lower];
+        if (temperature == right.Temperature)
+            return right.Value;
+        var left = _points[lower - 1];
+        var fraction = (temperature - left.Temperature) / (right.Temperature - left.Temperature);
+        return double.Lerp(left.Value, right.Value, fraction);
     }
 
     public static CurveShape FromFan(Fan fan, Document document, string source, IReadOnlyList<SensorReading>? sensors)
@@ -36,8 +44,14 @@ internal sealed class CurveShape
         if (!double.IsFinite(fan.Offset) || !double.IsFinite(fan.MinDuty) || !double.IsFinite(fan.MaxDuty) ||
             fan.MinDuty < 0 || fan.MaxDuty > 100 || fan.MinDuty > fan.MaxDuty)
             throw new ExportRefusal("The fan has invalid offset or duty bounds.");
-        return shape.Map(value => fan.OffsetMode == OffsetMode.Proportional
+        var requested = shape.Map(value => fan.OffsetMode == OffsetMode.Proportional
             ? value * (1 + fan.Offset / 100) : value + fan.Offset).Clamp(fan.MinDuty, fan.MaxDuty);
+        if (fan.Role != FanRole.Pump)
+            return requested;
+        var minimum = document.Settings.PumpMinimumDuty;
+        if (!double.IsFinite(minimum) || minimum is < 0 or > 100)
+            throw new ExportRefusal("The pump minimum duty must be within 0–100 percent.");
+        return requested.Clamp(minimum, 100);
 
         CurveShape Resolve(string id)
         {
@@ -120,7 +134,7 @@ internal sealed class CurveShape
 
     private static CurveShape Constant(double value) => FromPoints([new(0, value), new(100, value)]);
 
-    private static CurveShape FromPoints(IEnumerable<CurvePoint> points)
+    internal static CurveShape FromPoints(IEnumerable<CurvePoint> points)
     {
         var sorted = points.OrderBy(p => p.Temperature).ToArray();
         if (sorted.Length == 0 || sorted.Any(p => !double.IsFinite(p.Temperature) || !double.IsFinite(p.Value)) ||

@@ -126,7 +126,15 @@ internal static class Program
             parameters.Validate(command);
             await using var client = new FantecClient(ClientKind.Cli, pipe);
             var result = await command.Run(client, parameters, ct);
-            Console.WriteLine(json ? result.GetRawText() : HumanOutput.Format(result, command));
+            if (json)
+            {
+                Console.WriteLine(result.GetRawText());
+            }
+            else
+            {
+                var fans = command.Method == "getSnapshot" ? (await client.GetDocumentAsync(ct)).Fans : [];
+                Console.WriteLine(HumanOutput.Format(result, command, fans));
+            }
         }
         if (window || minimized)
         {

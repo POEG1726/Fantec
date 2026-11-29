@@ -10,6 +10,13 @@ internal static class DocumentValidation
         return value.Trim();
     }
 
+    public static string Nickname(string? value)
+    {
+        var name = value?.Trim() ?? throw new FantecException(ErrorCode.Invalid, "A fan nickname cannot be null.");
+        Require(name.Length <= 256, "A fan nickname can contain up to 256 characters.");
+        return name;
+    }
+
     public static void Validate(Document doc)
     {
         Require(doc.Fans is not null && doc.Curves is not null && doc.CustomSensors is not null && doc.Settings is not null,
@@ -27,7 +34,8 @@ internal static class DocumentValidation
         foreach (var rule in settings.CriticalRules) Range(rule.Temperature, -100, 200);
         foreach (var fan in fans.Values)
         {
-            _ = Name(fan.Name);
+            _ = Nickname(fan.Name);
+            Require(fan.SystemName is not null, "A fan system name cannot be null.");
             if (fan.ManualDuty is double manual) Range(manual, 0, 100);
             Finite(fan.Offset);
             Range(fan.MinDuty, 0, 100);

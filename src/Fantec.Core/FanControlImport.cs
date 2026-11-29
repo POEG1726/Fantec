@@ -44,7 +44,8 @@ public static class FanControlImport
         Fan? MatchFan(string? id, string? name)
         {
             if (id is not null && fans.TryGetValue(id, out var exact)) return exact;
-            var matches = fans.Values.Where(x => name is not null && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            var matches = fans.Values.Where(x => name is not null && (x.SystemName.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+                x.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
             return matches.Length == 1 ? matches[0] : null;
         }
 
@@ -168,7 +169,8 @@ public static class FanControlImport
 
         foreach (var item in controls)
         {
-            var name = String(item, "NickName", "Name");
+            var nickname = String(item, "NickName")?.Trim();
+            var name = string.IsNullOrEmpty(nickname) ? String(item, "Name") : nickname;
             var identifier = Ref(item);
             var existing = MatchFan(identifier, String(item, "Name"));
             if (existing is null)
@@ -179,14 +181,14 @@ public static class FanControlImport
             var selection = Ref(Prop(item, "SelectedFanCurve", "Curve"));
             var curveId = selection is not null && curveNames.TryGetValue(selection, out var mapped) && curves.ContainsKey(mapped)
                 ? mapped : null;
-            if (selection is not null && curveId is null) skipped.Add($"Missing curve '{selection}' for '{existing.Name}'.");
+            if (selection is not null && curveId is null) skipped.Add($"Missing curve '{selection}' for '{existing.DisplayName}'.");
             var paired = FindSensor(Prop(item, "MatchingFanSensor", "SpeedSensorId"), SensorKind.FanSpeed);
             var manual = Bool(item, false, "ManualControl") ? Math.Clamp(Number(item, 50, "ManualControlValue"), 0, 100) : (double?)null;
             var start = Math.Clamp(Number(item, existing.StartDuty, "SelectedStart"), 0, 100);
             var min = Math.Clamp(Number(item, existing.MinDuty, "SelectedMinimum", "SelectedMin"), 0, 100);
             fans[existing.Id] = existing with
             {
-                Name = name ?? existing.Name, Enabled = Bool(item, existing.Enabled, "Enable", "Enabled") && (curveId is not null || manual is not null),
+                Name = string.IsNullOrEmpty(nickname) ? existing.Name : DocumentValidation.Nickname(nickname), Enabled = Bool(item, existing.Enabled, "Enable", "Enabled") && (curveId is not null || manual is not null),
                 Hidden = Bool(item, existing.Hidden, "IsHidden"), CurveId = curveId, ManualDuty = manual,
                 SpeedSensorId = paired is not null && available.Any(x => x.Id == paired && x.Kind == SensorKind.FanSpeed) ? paired : existing.SpeedSensorId,
                 Offset = Number(item, existing.Offset, "SelectedOffset"), OffsetMode = Offset(item), MinDuty = min,
@@ -195,7 +197,7 @@ public static class FanControlImport
                 StepUp = Math.Max(0, Number(item, existing.StepUp, "SelectedCommandStepUp")),
                 StepDown = Math.Max(0, Number(item, existing.StepDown, "SelectedCommandStepDown"))
             };
-            imported.Add($"Fan control '{name ?? existing.Name}'.");
+            imported.Add($"Fan control '{fans[existing.Id].DisplayName}'.");
         }
         foreach (var prop in root.ValueKind == JsonValueKind.Object ? root.EnumerateObject().ToArray() : [])
             if (prop.Name is not ("FanCurves" or "Curves" or "Controls" or "CustomSensors"))

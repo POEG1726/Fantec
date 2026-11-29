@@ -11,6 +11,8 @@ public sealed class BatchCalibration
     private readonly TimeProvider _clock;
     private readonly AssistedTemperatureGuard _temperature;
     private readonly AssistedTachometerGuard _tachometers;
+    private readonly AssistedCoolingGuard _cooling;
+    private readonly AssistedSampleClock _sampleClock;
     private readonly Track[] _tracks;
     private readonly int _highDutyLimit;
     private readonly bool _synchronizeCoarseSweep;
@@ -18,9 +20,10 @@ public sealed class BatchCalibration
     private string? _error;
     private double _seconds;
     private bool _ownsSweep;
+    private Track? _cpuLowTrack;
 
     public BatchCalibration(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings, TimeProvider clock,
-        Action<SensorReading>? onIgnoredTemperature = null)
+        Action<SensorReading>? onIgnoredTemperature = null, IReadOnlyList<Fan>? configuredFans = null)
     {
         _backend = backend;
         _clock = clock;
@@ -39,8 +42,8 @@ public sealed class BatchCalibration
             fan, groups[fan.Id].FallsFirst, groups[fan.Id].EstimatedRpm,
             fan.Role == FanRole.Pump ? settings.PumpMinimumDuty : 0,
             backend.GetDuty(fan.Id), backend.GetEffectiveDuty(fan.Id))).ToArray();
-        if (_tracks.Any(track => !double.IsFinite(track.Duty) || track.Duty < track.Minimum || track.Duty > 100))
-            throw new FantecException(ErrorCode.Invalid, "A selected fan is outside its safe starting duty range.");
+        if (_tracks.FirstOrDefault(track => !double.IsFinite(track.Duty) || track.Duty < track.Minimum || track.Duty > 100) is { } unsafeTrack)
+            throw new FantecException(ErrorCode.Invalid, $"'{unsafeTrack.Fan.DisplayName}' is outside its safe starting duty range.");
         if (_tracks.Count(track => track.Duty >= HighDuty) > _highDutyLimit)
             throw new FantecException(ErrorCode.Invalid, "Too many selected fans are already at or above 90% duty.");
         var protectedHigh = _tracks.Count(track => track.Minimum >= HighDuty);
@@ -49,9 +52,12 @@ public sealed class BatchCalibration
 
         // If safety roles overfill Falling, the high-duty allocator staggers its members.
         // Otherwise both groups advance together so their opposed steps cancel duty changes.
-        _synchronizeCoarseSweep = protectedHigh == 0 && groups.Values.Count(group => group.FallsFirst) <= _highDutyLimit;
+        _synchronizeCoarseSweep = protectedHigh == 0 && groups.Values.Count(group => group.FallsFirst) <= _highDutyLimit &&
+            _tracks.Count(track => track.IsCpuCooler) <= 1;
         _temperature = new AssistedTemperatureGuard(backend.ReadSensors(), settings, "calibration", onIgnoredTemperature);
-        _tachometers = new AssistedTachometerGuard(fans.Select(fan => fan.SpeedSensorId!));
+        _cooling = new AssistedCoolingGuard(backend, configuredFans ?? fans, settings.PumpMinimumDuty);
+        _tachometers = new AssistedTachometerGuard(fans.Select(fan => fan.SpeedSensorId!).Concat(_cooling.Tachometers));
+        _sampleClock = new AssistedSampleClock(backend);
     }
 
     public bool IsRunning => _terminalPhase is null;
@@ -91,19 +97,35 @@ public sealed class BatchCalibration
         {
             var seconds = elapsed.TotalSeconds;
             var readings = _backend.ReadSensors();
+            var tachometers = AssistedTachometerGuard.ReadValues(readings);
+            var stoppedPumps = _cooling.StoppedPumps(tachometers);
+            if (stoppedPumps.Length != 0)
+            {
+                Finish(CalibrationPhase.Failed, AssistedCoolingGuard.PumpStopMessage(stoppedPumps, "calibration"), stoppedPumps);
+                return;
+            }
+
             if (_temperature.Read(readings) is { } hot)
             {
                 Finish(CalibrationPhase.Failed, $"Calibration temperature limit reached at {hot.Name}.");
                 return;
             }
 
-            var tachometers = AssistedTachometerGuard.ReadValues(readings);
+            var stoppedCpuCoolers = _cooling.StoppedCpuCoolers(tachometers).ToArray();
+            if (stoppedCpuCoolers.Length > 1 || (stoppedCpuCoolers.Length == 1 && _cpuLowTrack is not null &&
+                _cpuLowTrack.Fan.Id != stoppedCpuCoolers[0].Id))
+            {
+                Finish(CalibrationPhase.Failed, $"CPU cooler '{stoppedCpuCoolers[0].DisplayName}' stopped while another could stop during calibration.");
+                return;
+            }
+
             if (_tachometers.Check(tachometers, elapsed) is { } gap)
             {
+                _sampleClock.Reset();
                 if (gap.Expired)
                 {
-                    var fan = _tracks.First(track => track.Fan.SpeedSensorId == gap.SensorId).Fan;
-                    Finish(CalibrationPhase.Failed, $"Tachometer signal lost for {fan.Name} after 3 seconds.");
+                    var fan = _tracks.FirstOrDefault(track => track.Fan.SpeedSensorId == gap.SensorId)?.Fan ?? _cooling.FanForTachometer(gap.SensorId);
+                    Finish(CalibrationPhase.Failed, $"Tachometer signal lost for '{fan?.DisplayName ?? gap.SensorId}' after 3 seconds.");
                 }
                 else
                 {
@@ -115,10 +137,11 @@ public sealed class BatchCalibration
             }
 
             _seconds += seconds;
+            var sampleSeconds = _sampleClock.Read(elapsed);
             var coarseStep = CurrentCoarseStep();
             foreach (var track in _tracks)
             {
-                var failure = track.Observe(tachometers[track.Fan.SpeedSensorId!], seconds, coarseStep);
+                var failure = track.Observe(tachometers[track.Fan.SpeedSensorId!], sampleSeconds, coarseStep);
                 if (failure is not null)
                 {
                     Finish(CalibrationPhase.Failed, failure);
@@ -133,10 +156,13 @@ public sealed class BatchCalibration
                 _ownsSweep = true;
             }
 
-            if (_tracks.All(track => track.Complete))
+            if (stoppedCpuCoolers.Length != 0 && !_tracks.Any(track => track.Fan.Id == stoppedCpuCoolers[0].Id) &&
+                _tracks.Any(track => track.IsCpuCooler && track.RequestedDuty(CurrentCoarseStep()) < track.CpuSafeDuty))
+                Finish(CalibrationPhase.Failed, $"CPU cooler '{stoppedCpuCoolers[0].DisplayName}' outside this calibration is stopped.");
+            else if (_tracks.All(track => track.Complete))
                 Finish(CalibrationPhase.Done);
             else
-                UpdateDuties(seconds * RampRate, CurrentCoarseStep());
+                UpdateDuties(seconds * RampRate, CurrentCoarseStep(), stoppedCpuCoolers);
         }
         catch (Exception error)
         {
@@ -148,11 +174,23 @@ public sealed class BatchCalibration
 
     private int? CurrentCoarseStep() => _synchronizeCoarseSweep ? _tracks.Min(track => track.CoarseStep) : null;
 
-    private void UpdateDuties(double maxChange, int? coarseStep)
+    private void UpdateDuties(double maxChange, int? coarseStep, Fan[] stoppedCpuCoolers)
     {
-        foreach (var track in _tracks)
+        if (_cpuLowTrack is { } prior && prior.Duty >= prior.CpuSafeDuty && prior.Rpm > 0 &&
+            prior.RequestedDuty(coarseStep) >= prior.CpuSafeDuty)
+            _cpuLowTrack = null;
+        _cpuLowTrack ??= _tracks.LastOrDefault(track => track.IsCpuCooler && track.RequestedDuty(coarseStep) < track.CpuSafeDuty &&
+            (stoppedCpuCoolers.Length == 0 || stoppedCpuCoolers[0].Id == track.Fan.Id));
+
+        double Target(Track track)
         {
-            var target = track.RequestedDuty(coarseStep);
+            var requested = track.RequestedDuty(coarseStep);
+            return track.IsCpuCooler && track != _cpuLowTrack ? Math.Max(requested, track.CpuSafeDuty) : requested;
+        }
+
+        foreach (var track in _tracks.OrderBy(track => track.IsCpuCooler))
+        {
+            var target = Target(track);
             if (target < track.Duty)
                 Command(track, Math.Max(track.Duty - maxChange, target));
         }
@@ -160,7 +198,7 @@ public sealed class BatchCalibration
         var high = _tracks.Count(track => track.Duty >= HighDuty);
         foreach (var track in _tracks)
         {
-            var next = Math.Min(track.Duty + maxChange, track.RequestedDuty(coarseStep));
+            var next = Math.Min(track.Duty + maxChange, Target(track));
             if (next <= track.Duty)
                 continue;
 
@@ -183,12 +221,15 @@ public sealed class BatchCalibration
         track.Duty = duty;
     }
 
-    private void Finish(CalibrationPhase phase, string? error = null)
+    private void Finish(CalibrationPhase phase, string? error = null, IReadOnlyList<ProtectedCoolingFan>? stoppedPumps = null)
     {
         if (_terminalPhase is not null)
             return;
 
-        var restoreError = AssistedSafety.Restore(_backend, _tracks.Select(track => (track.Fan.Id, track.Original)));
+        var emergency = stoppedPumps ?? [];
+        var prior = emergency.Select(pump => (pump.Fan, pump.RecoveryDuty)).Concat(
+            _tracks.Where(track => !emergency.Any(pump => pump.Fan.Id == track.Fan.Id)).Select(track => (track.Fan, track.Original)));
+        var restoreError = AssistedSafety.Restore(_backend, prior);
         if (restoreError is not null)
         {
             phase = CalibrationPhase.Failed;
@@ -214,7 +255,7 @@ public sealed class BatchCalibration
         foreach (var fan in fans)
         {
             if (!descriptors.TryGetValue(fan.Id, out var descriptor))
-                throw new FantecException(ErrorCode.NotFound, $"Unknown fan '{fan.Id}'.");
+                throw new FantecException(ErrorCode.NotFound, $"Unknown fan '{fan.DisplayName}'.");
             var maximum = fan.Calibration?.MaxRpm ?? descriptor.EstimatedMaxRpm ?? 0;
             estimated.Add(fan.Id, double.IsFinite(maximum) && maximum > 0 ? maximum : 0);
         }
@@ -285,6 +326,8 @@ public sealed class BatchCalibration
         public double Duty { get; set; }
         public double? Rpm { get; private set; }
         public bool Complete => _index == _requests.Count;
+        public bool IsCpuCooler => Fan.Role == FanRole.CpuCooler;
+        public double CpuSafeDuty => Math.Clamp((Fan.Calibration?.StartDuty ?? 65) + 5, 55, 85);
         public int? CoarseStep => Complete ? null : _requests[_index].CoarseStep;
         public double FractionComplete => Complete ? 1 : _index < _coarseCount
             ? .75 * _index / _coarseCount
@@ -323,7 +366,7 @@ public sealed class BatchCalibration
         public string? Observe(double rpm, double seconds, int? coarseStep)
         {
             Rpm = rpm;
-            if (Complete || Waiting(coarseStep) || Math.Abs(Duty - _requests[_index].Duty) > 1e-8)
+            if (seconds <= 0 || Complete || Waiting(coarseStep) || Math.Abs(Duty - _requests[_index].Duty) > 1e-8)
                 return null;
 
             var referenceRpm = _estimatedRpm > 0 ? _estimatedRpm : Math.Max(rpm, 600);
@@ -339,7 +382,7 @@ public sealed class BatchCalibration
             _retry = false;
             var point = _requests[_index];
             if (!Spinning(median) && ExpectsRotation(point))
-                return $"{Fan.Name} did not spin at {point.Duty:0.##}% duty.";
+                return $"{Fan.DisplayName} did not spin at {point.Duty:0.##}% duty.";
             if (point.Capture)
             {
                 var table = point.Rising ? _rising : _falling;

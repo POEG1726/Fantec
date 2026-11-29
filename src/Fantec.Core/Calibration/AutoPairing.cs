@@ -11,6 +11,8 @@ public sealed class AutoPairing
     private readonly double?[] _original;
     private readonly AssistedTemperatureGuard _temperature;
     private readonly AssistedTachometerGuard _tachometers;
+    private readonly AssistedCoolingGuard _cooling;
+    private readonly AssistedSampleClock _sampleClock;
     private readonly double _pumpMinimum;
     private readonly List<PairingResult> _results = [];
     private readonly HashSet<string> _usedTachometers = new(StringComparer.Ordinal);
@@ -23,10 +25,10 @@ public sealed class AutoPairing
     private bool _running = true;
 
     public AutoPairing(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings,
-        Action<SensorReading>? onIgnoredTemperature = null)
+        Action<SensorReading>? onIgnoredTemperature = null, IReadOnlyList<Fan>? configuredFans = null)
     {
         _backend = backend;
-        _fans = fans.ToArray();
+        _fans = fans.OrderBy(fan => fan.Role == FanRole.CpuCooler).ToArray();
         _pumpMinimum = settings.PumpMinimumDuty;
         if (_fans.Length == 0 || _fans.Select(fan => fan.Id).Distinct(StringComparer.Ordinal).Count() != _fans.Length)
             throw new FantecException(ErrorCode.Invalid, "Select one or more distinct fans.");
@@ -34,17 +36,19 @@ public sealed class AutoPairing
             throw new FantecException(ErrorCode.Invalid, "Invalid pump minimum or pairing temperature limit.");
 
         var available = backend.Fans.Select(fan => fan.Id).ToHashSet(StringComparer.Ordinal);
-        if (_fans.Any(fan => !available.Contains(fan.Id)))
-            throw new FantecException(ErrorCode.NotFound, "A selected fan is no longer available.");
-        if (_fans.Any(fan => fan.Role == FanRole.Pump && backend.GetEffectiveDuty(fan.Id) < _pumpMinimum))
-            throw new FantecException(ErrorCode.Invalid, "A pump is below its safe starting duty.");
+        if (_fans.FirstOrDefault(fan => !available.Contains(fan.Id)) is { } unavailable)
+            throw new FantecException(ErrorCode.NotFound, $"'{unavailable.DisplayName}' is no longer available.");
+        if (_fans.FirstOrDefault(fan => fan.Role == FanRole.Pump && backend.GetEffectiveDuty(fan.Id) < _pumpMinimum) is { } unsafePump)
+            throw new FantecException(ErrorCode.Invalid, $"Pump '{unsafePump.DisplayName}' is below its safe starting duty.");
 
         _original = _fans.Select(fan => backend.GetDuty(fan.Id)).ToArray();
         _duty = backend.GetEffectiveDuty(_fans[0].Id);
         var initial = backend.ReadSensors();
         _temperature = new AssistedTemperatureGuard(initial, settings, "pairing", onIgnoredTemperature);
-        _tachometers = new AssistedTachometerGuard(_fans.Select(fan => fan.SpeedSensorId).OfType<string>());
+        _cooling = new AssistedCoolingGuard(backend, configuredFans ?? fans, _pumpMinimum);
+        _tachometers = new AssistedTachometerGuard(_fans.Select(fan => fan.SpeedSensorId).OfType<string>().Concat(_cooling.Tachometers));
         _tachometers.ExpectAvailable(AssistedTachometerGuard.ReadValues(initial));
+        _sampleClock = new AssistedSampleClock(backend);
     }
 
     public bool IsRunning => _running;
@@ -66,28 +70,53 @@ public sealed class AutoPairing
         try
         {
             var readings = _backend.ReadSensors();
+            var tachometers = AssistedTachometerGuard.ReadValues(readings);
+            var stoppedPumps = _cooling.StoppedPumps(tachometers);
+            if (stoppedPumps.Length != 0)
+            {
+                Finish(AssistedCoolingGuard.PumpStopMessage(stoppedPumps, "pairing"), stoppedPumps);
+                return;
+            }
+
             if (_temperature.Read(readings) is { } hot)
             {
                 Finish($"Pairing temperature limit reached at {hot.Name}.");
                 return;
             }
 
-            var tachometers = AssistedTachometerGuard.ReadValues(readings);
+            var stoppedCpuCoolers = _cooling.StoppedCpuCoolers(tachometers).ToArray();
+            if (stoppedCpuCoolers.Length > 1)
+            {
+                Finish($"CPU coolers '{stoppedCpuCoolers[0].DisplayName}' and '{stoppedCpuCoolers[1].DisplayName}' stopped during pairing.");
+                return;
+            }
+
             if (_phase == Phase.Baseline)
                 _tachometers.ExpectAvailable(tachometers);
             if (_tachometers.Check(tachometers, elapsed) is { } gap)
             {
+                _sampleClock.Reset();
                 if (gap.Expired)
-                    Finish($"Tachometer signal '{gap.SensorId}' lost during pairing after 3 seconds.");
+                {
+                    var owner = _fans.FirstOrDefault(fan => fan.SpeedSensorId == gap.SensorId) ?? _cooling.FanForTachometer(gap.SensorId);
+                    Finish($"Tachometer signal for '{owner?.DisplayName ?? gap.SensorId}' was lost during pairing after 3 seconds.");
+                }
                 else
                     _samples.Reset();
                 return;
             }
 
             var fan = _fans[_index];
-            var low = fan.Role == FanRole.Pump ? Math.Max(42, _pumpMinimum) : 42;
+            if (fan.Role == FanRole.CpuCooler && stoppedCpuCoolers.FirstOrDefault(stopped => stopped.Id != fan.Id) is { } otherCooler)
+            {
+                Finish($"CPU cooler '{otherCooler.DisplayName}' must be running before pairing '{fan.DisplayName}'.");
+                return;
+            }
+
+            var low = fan.Role switch { FanRole.Pump => Math.Max(42, _pumpMinimum), FanRole.CpuCooler => 60, _ => 42 };
             var target = _phase == Phase.Probe ? Math.Max(95, low) : low;
             var seconds = elapsed.TotalSeconds;
+            var sampleSeconds = _sampleClock.Read(elapsed);
             if (Math.Abs(target - _duty) > 1e-8)
             {
                 _duty += Math.Clamp(target - _duty, -20 * seconds, 20 * seconds);
@@ -98,7 +127,7 @@ public sealed class AutoPairing
             if (_backend.GetDuty(fan.Id) != target)
                 _backend.SetDuty(fan.Id, target);
 
-            if (!_samples.Add(tachometers, seconds, out var medians))
+            if (sampleSeconds <= 0 || !_samples.Add(tachometers, sampleSeconds, out var medians))
                 return;
             _samples.Reset();
 
@@ -113,7 +142,14 @@ public sealed class AutoPairing
                     _phase = Phase.Return;
                     break;
                 case Phase.Return:
-                    _results.Add(Match(fan.Id, medians));
+                    var result = Match(fan.Id, medians);
+                    if (result.SpeedSensorId is null && _cooling.Pump(fan.Id) is { Tachometer: null } unknownPump)
+                    {
+                        Finish($"Could not confirm a running tachometer for pump '{fan.DisplayName}'.", [unknownPump]);
+                        return;
+                    }
+
+                    _results.Add(result);
                     _backend.SetDuty(fan.Id, _original[_index]);
                     _index++;
                     if (_index == _fans.Length)
@@ -161,12 +197,15 @@ public sealed class AutoPairing
         return new PairingResult(fanId, best.Id, Math.Min(1, best.Strength / 400) * separation);
     }
 
-    private void Finish(string? error)
+    private void Finish(string? error, IReadOnlyList<ProtectedCoolingFan>? stoppedPumps = null)
     {
         if (!_running)
             return;
 
-        var restoreError = AssistedSafety.Restore(_backend, _fans.Select((fan, index) => (fan.Id, _original[index])));
+        var emergency = stoppedPumps ?? [];
+        var prior = emergency.Select(pump => (pump.Fan, pump.RecoveryDuty)).Concat(
+            _fans.Select((fan, index) => (Fan: fan, Duty: _original[index])).Where(output => !emergency.Any(pump => pump.Fan.Id == output.Fan.Id)));
+        var restoreError = AssistedSafety.Restore(_backend, prior);
         Error = restoreError is null ? error : error is null ? restoreError : $"{error} {restoreError}";
         Succeeded = Error is null;
         _running = false;

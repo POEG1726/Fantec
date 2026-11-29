@@ -79,6 +79,18 @@ function Stop-OwnedService {
     }
 }
 
+function Start-OwnedService {
+    $service = Get-Service -Name Fantec
+    try {
+        if ($service.Status -notin @('Running', 'StartPending')) {
+            $service.Start()
+        }
+        $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(35))
+    } finally {
+        $service.Dispose()
+    }
+}
+
 function Stop-InstalledProcesses {
     $targets = @('Fantec.App', 'Fantec.Tray', 'Fantec.Service', 'Fantec.Hardware')
     foreach ($name in $targets) {
@@ -303,6 +315,21 @@ try {
             Invoke-ServiceControl @('failure', 'Fantec', 'reset=', '86400', 'actions=', 'restart/5000/restart/5000/restart/30000')
             Invoke-ServiceControl @('failureflag', 'Fantec', '1')
             Set-ItemProperty -LiteralPath $runKey -Name Fantec -Value ('"' + $trayExe + '" --autostart') -Type String
+            $startAttempt = [DateTime]::UtcNow
+            try {
+                Start-OwnedService
+            } catch {
+                Write-Warning "The Fantec service could not start. $($_.Exception.GetBaseException().Message)"
+                $serviceLog = Join-Path $data 'service-error.log'
+                $log = Get-Item -LiteralPath $serviceLog -ErrorAction SilentlyContinue
+                if ($log -and $log.LastWriteTimeUtc -ge $startAttempt) {
+                    $entry = Get-Content -LiteralPath $serviceLog -Tail 100 -ErrorAction SilentlyContinue |
+                        Select-String '^\d{4}-\d{2}-\d{2}T' | Select-Object -Last 1
+                    if ($entry) { Write-Warning $entry.Line }
+                }
+                Write-Warning "Fantec logs service errors in '$serviceLog'."
+                exit 2
+            }
         }
         'RemoveService' {
             if (Test-OwnedService) {

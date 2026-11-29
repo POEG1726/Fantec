@@ -14,7 +14,7 @@ public sealed class EngineTests
         Assert.Equal(4, f.Engine.Document.Slots.Count);
         Assert.Empty(f.Engine.Document.Curves);
         Assert.All(f.Engine.Document.Slots, slot => Assert.False(slot.HasData));
-        Assert.All(f.Engine.Document.Fans, fan => { Assert.False(fan.Enabled); Assert.Null(fan.SpeedSensorId); });
+        Assert.All(f.Engine.Document.Fans, fan => { Assert.False(fan.Enabled); Assert.Empty(fan.Name); Assert.NotEmpty(fan.SystemName); Assert.Null(fan.SpeedSensorId); });
         Assert.Equal(25, f.Engine.Snapshot.Sensors.Count(x => x.Kind == SensorKind.Temperature));
         Assert.All(f.Engine.Snapshot.Fans, fan => Assert.Equal(FanStatus.Firmware, fan.Status));
         Assert.Equal(6, f.Backend.CreateDocument(demo: true).Curves.Count);
@@ -283,6 +283,146 @@ public sealed class EngineTests
         Assert.Equal(2, ignored.Length);
         Assert.Contains(ignored, e => e.Message.Contains("calibration"));
         Assert.Contains(ignored, e => e.Message.Contains("pairing"));
+    }
+
+    [Fact]
+    public void SystemNameMigratesAndFollowsDetectedHardwareWithoutCreatingADraft()
+    {
+        using var f = new Fixture();
+        var rear = f.Engine.FindFan("rear");
+        f.Engine.Store.Edit(doc => doc with
+        {
+            Fans = doc.Fans.Select(fan => fan.Id == rear.Id ? fan with { Name = rear.SystemName, SystemName = "" } : fan).ToArray()
+        });
+        f.Engine.Store.SaveSlot(0);
+        var backend = new InventorySimulator(f.Backend);
+        var engine = new ControlEngine(backend, f.Directory, f.Backend.CreateDocument(), f.Clock);
+        Assert.Empty(engine.FindFan("rear").Name);
+        Assert.Equal(rear.SystemName, engine.FindFan("rear").SystemName);
+        Assert.False(engine.Document.HasUnsavedChanges);
+        Assert.False(engine.Document.CanUndo);
+
+        backend.Detected = backend.Detected.Select(x => x.Id == "rear" ? x with { Name = "Changed header label" } : x).ToArray();
+        engine.InvalidateSensors();
+        Assert.Equal("Changed header label", engine.FindFan("rear").DisplayName);
+        Assert.False(engine.Document.HasUnsavedChanges);
+        Assert.False(engine.Document.CanUndo);
+
+        backend.Detected = backend.Detected.Where(x => x.Id != "rear").ToArray();
+        engine.LoadSlot(0);
+        engine.InvalidateSensors();
+        Assert.Equal("Changed header label", engine.FindFan("rear").SystemName);
+        Assert.False(engine.Document.HasUnsavedChanges);
+
+        var changed = engine.UpsertFan(engine.FindFan("rear") with { Name = "  Back fan  ", SystemName = "Untrusted label" });
+        var named = changed.Fans.Single(x => x.Id == "rear");
+        Assert.Equal("Back fan", named.Name);
+        Assert.Equal("Back fan", named.DisplayName);
+        Assert.Equal("Changed header label", named.SystemName);
+        engine.UpsertFan(named with { Name = "   " });
+        Assert.Equal("Changed header label", engine.FindFan("rear").DisplayName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FanControlImportUsesSystemNamesForMatchingButOnlyImportsNicknames(bool provideNickname)
+    {
+        using var f = new Fixture();
+        var path = Path.Combine(f.Directory, "fancontrol.json");
+        var nickname = provideNickname ? ""","NickName":"  Back fan  " """ : "";
+        File.WriteAllText(path, $$$"""
+        {"Main":{"Controls":[{"Name":"Rear Exhaust"{{{nickname}}},"Enable":true,"ManualControl":true,"ManualControlValue":50}]}}
+        """);
+        var (document, report) = FanControlImport.Read(path, f.Engine.Document, f.Engine.RawSensors);
+        var fan = document.Fans.Single(item => item.Id == "rear");
+        Assert.Equal(provideNickname ? "Back fan" : "", fan.Name);
+        Assert.Equal("Rear Exhaust", fan.SystemName);
+        Assert.Contains(fan.DisplayName, Assert.Single(report.Imported));
+    }
+
+    [Fact]
+    public void UnconfiguredEnabledFanReleasesToFirmwareButMissingCurveAndCriticalRemainFailSafe()
+    {
+        using var f = new Fixture();
+        f.EditFan(fan => fan with { Enabled = true, ManualDuty = 65, StepUp = 100 });
+        f.Step();
+        Assert.Equal(65, f.Backend.GetDuty("rear"));
+
+        f.EditFan(fan => fan with { ManualDuty = null });
+        f.Step();
+        Assert.Equal(FanStatus.Firmware, f.Rear().Status);
+        Assert.Null(f.Backend.GetDuty("rear"));
+
+        f.EditFan(fan => fan with { CurveId = "missing" });
+        f.Step();
+        Assert.Equal(FanStatus.SensorMissing, f.Rear().Status);
+        Assert.Equal(100, f.Backend.GetDuty("rear"));
+
+        f.EditFan(fan => fan with { CurveId = null });
+        f.Engine.Store.Edit(doc => doc with
+        {
+            Settings = doc.Settings with { CriticalRules = [new("temp.cpu.package", 1, true)] }
+        });
+        f.Step();
+        Assert.Equal(FanStatus.Critical, f.Rear().Status);
+        Assert.Equal(100, f.Backend.GetDuty("rear"));
+        Assert.Equal(FanStatus.Firmware, f.Engine.Snapshot.Fans.Single(fan => fan.Id == "bottom").Status);
+    }
+
+    [Theory]
+    [InlineData("curve", FanStatus.Following)]
+    [InlineData("manual", FanStatus.Manual)]
+    [InlineData("override", FanStatus.Override)]
+    [InlineData("boost", FanStatus.Boost)]
+    public void PumpFloorOverridesStopsLimitsOffsetsAvoidRegionsAndSlew(string command, FanStatus status)
+    {
+        using var f = new Fixture();
+        Assert.Equal(0, f.Engine.FindFan("pump").MinDuty);
+        f.Engine.Store.Edit(doc => doc with
+        {
+            Settings = doc.Settings with { PumpMinimumDuty = 71 },
+            Curves = [new FlatCurve { Id = "slow", Name = "Slow", Value = 3 }]
+        });
+        f.Engine.UpsertFan(f.Engine.FindFan("pump") with
+        {
+            Enabled = true, CurveId = "slow", ManualDuty = command == "manual" ? 2 : null,
+            Offset = -6, AvoidRegions = [new(0, 15)], MaxDuty = 40, StartDuty = 80, StopDuty = 74, StepUp = 1
+        });
+        f.Backend.SetDuty("pump", 15);
+        if (command == "override") f.Engine.Override("pump", 2, 10);
+        if (command == "boost") f.Engine.Boost(2, 10);
+        f.Step();
+        var reading = f.Engine.Snapshot.Fans.Single(fan => fan.Id == "pump");
+        Assert.Equal(status, reading.Status);
+        Assert.Equal(71, reading.Target);
+        Assert.Equal(71, f.Backend.GetDuty("pump"));
+    }
+
+    [Theory]
+    [InlineData(FanRole.Pump, FanRole.Case, true)]
+    [InlineData(FanRole.Case, FanRole.Pump, true)]
+    [InlineData(FanRole.Case, FanRole.CpuCooler, false)]
+    public void UpsertingAcrossPumpRoleClearsCalibrationAndThresholds(FanRole previous, FanRole next, bool cleared)
+    {
+        using var f = new Fixture();
+        f.Engine.UpsertFan(f.Engine.FindFan("pump") with { Role = previous, Enabled = true, ManualDuty = 0, StepDown = 100 });
+        f.Engine.UpsertFan(f.Engine.FindFan("pump") with
+        {
+            Calibration = new Calibration { StartDuty = 70, StopDuty = 50, MinRpm = 400, MaxRpm = 1200 },
+            StartDuty = 70, StopDuty = 50
+        });
+        f.Engine.UpsertFan(f.Engine.FindFan("pump") with { Role = next });
+        var fan = f.Engine.FindFan("pump");
+        Assert.Equal(cleared, fan.Calibration is null);
+        Assert.Equal(cleared ? 0 : 70, fan.StartDuty);
+        Assert.Equal(cleared ? 0 : 50, fan.StopDuty);
+        Assert.Equal("Pump", fan.DisplayName);
+        if (next == FanRole.Case)
+        {
+            f.Step();
+            Assert.Equal(0, f.Backend.GetDuty("pump"));
+        }
     }
 
     private sealed class InventorySimulator(SimulatorBackend backend) : IControlBackend

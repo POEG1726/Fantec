@@ -99,9 +99,18 @@ Goal: as fast as possible while accurate, never all fans loud at once.
 - Initial targets are ramped, not jumped (max 20 %/s).
 - Coarse 10 % steps, then refine only where needed: around start, stop and non-linear spots (≥ 2 % resolution).
 - Settling is adaptive: regress RPM over a sliding window; settled when slope < 1 %/s for 1 s, else up to 8 s. No fixed waits.
-- Median of at least 3 samples per point; repeat once when the spread is over 3 %.
-- Guards: pumps never below 60 % (configurable) and never in the Rising-from-0 group; CPU-cooling fans start in Falling;
-  abort all and restore on temperature limit (default 85 °C), tach loss or cancel. Result is applied only after success.
+- Use the median of at least three fresh tach readings per point. Repeat once when their spread exceeds 3 %.
+  The simulator refreshes once per second and reports integer RPM from two pulses per revolution, using a 1 MHz
+  timer and small seeded timing jitter.
+- Pump protection follows the assigned role. Pump duty stays at or above the configured floor (60 % by default).
+  During calibration or pairing, a pump that reports 0 RPM immediately returns to its prior safe output, or 100 %
+  when that duty was below the floor. The operation aborts and restores the other outputs.
+- CPU-cooling fans start in Falling and slow down after the other fans. When multiple CPU coolers are selected,
+  only one enters its low-duty sweep at a time. The others keep running while that cooler can stop.
+- Respect the temperature limit (85 °C by default) and cancel immediately when an eligible reading reaches it.
+  A visible CPU or GPU reading already at or above the limit blocks startup. Hidden inputs and initially hot readings from
+  other groups are ignored for that run. Hold outputs for up to three seconds when a required tach signal is missing.
+  Restore outputs on every exit and apply calibration or pairing results only on success.
 - Progress: per fan phase, duty, RPM, percent and remaining seconds.
 
 ## BIOS export: MSI MPG B850M EDGE TI MAX WIFI (MS-7E92), BIOS 1.A33

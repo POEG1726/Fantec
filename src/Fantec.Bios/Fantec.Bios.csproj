@@ -4,6 +4,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Fantec.Bios.Tests" />
     <ProjectReference Include="../Fantec.Contracts/Fantec.Contracts.csproj" />
     <EmbeddedResource Include="../../docs/research/msi-7e92-1a33-hwmsetupdata.json" LogicalName="Fantec.Bios.HwmSetupData.json" />
   </ItemGroup>

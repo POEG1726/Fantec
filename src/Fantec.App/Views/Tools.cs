@@ -143,7 +143,7 @@ public static class BiosPanel
         var name = target.Headers.FirstOrDefault(h => h.Id == plan.HeaderId)?.Name ?? plan.HeaderId;
         if (plan.Refusal is not null) return $"{name}: not possible. {plan.Refusal}";
         var points = string.Join("   ", plan.Points.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Temperature:0} °C → {p.Value:0} %")));
-        var text = $"{name}: {points}\nLargest difference from the original curve: {plan.MaxError:0.0} %.";
+        var text = $"{name}: {points}\nMost above the curve from the original curve: {plan.MaxError:0.0} %.";
         return plan.Warnings.Count == 0 ? text : text + "\n" + string.Join('\n', plan.Warnings);
     }
 }

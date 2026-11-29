@@ -1,10 +1,12 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using Fantec.Contracts;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Fantec.Bios.Tests;
 
-public sealed class HwmSetupDataTests
+public sealed class HwmSetupDataTests(ITestOutputHelper output)
 {
     private static readonly LinearCurve Linear = new()
     {
@@ -76,7 +78,7 @@ public sealed class HwmSetupDataTests
             Assert.True(patched.Skip(temp).Take(4).SequenceEqual(patched.Skip(temp).Take(4).Distinct().Order()));
             for (var point = 0; point < 4; point++)
             {
-                Assert.InRange(Math.Abs(value - patched[duty + point]), 0, 3);
+                Assert.InRange(Math.Abs(value - patched[duty + point]), 0, 4);
                 if (point > 0)
                     Assert.True(patched[duty + point] > patched[duty + point - 1]);
                 if (mode == 1)
@@ -87,18 +89,145 @@ public sealed class HwmSetupDataTests
     }
 
     [Fact]
-    public void ReportsWorstErrorAtSubDegreeGraphBreaks()
+    public void FitsAboveRoundedRequestsAndReportsOvershootAtSubDegreeGraphBreaks()
     {
         double[] temperatures = [0, 29.5, 42.25, 50.75, 64.5, 83.25, 100];
-        double[] values = [20, 20, 30, 62, 71, 100, 100];
+        double[] values = [20.15, 20.15, 30.5, 62.25, 71, 100, 100];
         var points = temperatures.Zip(values, (t, v) => new CurvePoint(t, v)).ToArray();
         var graph = new GraphCurve { Id = "curve", Name = "Graph", SourceId = "CPU Core", Points = points };
         var header = Plan(graph);
         Assert.Null(header.Refusal);
         Assert.InRange(header.MaxError, 0.1, 15);
-        var temperaturesToCheck = temperatures.Concat(header.Points.Select(point => point.Temperature));
-        var error = temperaturesToCheck.Max(t => Math.Abs(Interpolate(header.Points, t) - Interpolate(points, t)));
+        var temperaturesToCheck = temperatures.Concat(header.Points.Select(point => point.Temperature)).Distinct();
+        var error = temperaturesToCheck.Max(t => Interpolate(header.Points, t) - Interpolate(points, t));
         Assert.Equal(error, header.MaxError, 7);
+        Assert.All(temperaturesToCheck, t =>
+            Assert.True(Interpolate(header.Points, t) >= Math.Ceiling(Interpolate(points, t)) - 1e-9, $"At {t} °C"));
+    }
+
+    [Fact]
+    public void AppliesPumpFloorAndUsesDisplayNameInWarnings()
+    {
+        var doc = DocumentWith(new FlatCurve { Id = "curve", Name = "Quiet", Value = 32 });
+        doc = doc with
+        {
+            Fans = [doc.Fans[0] with { Name = "", SystemName = "Loop pump", Role = FanRole.Pump, MaxDuty = 50 }],
+            Settings = doc.Settings with { PumpMinimumDuty = 61.4 }
+        };
+        var header = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId, doc, [CpuAssignment()], null).Headers);
+        Assert.Null(header.Refusal);
+        Assert.Equal([62, 63, 64, 65], header.Points.Select(point => point.Value));
+        Assert.Equal(3.6, header.MaxError, 8);
+        Assert.All(header.Warnings, warning => Assert.Contains("Loop pump", warning));
+    }
+
+    [Fact]
+    public void WarnsAboutUnavoidableShortfallWithPeakAndTemperatureRange()
+    {
+        var original = Base(mode: 0);
+        original[28] = 60;
+        var result = HwmSetupData.Plan(HwmSetupData.TargetId,
+            DocumentWith(new FlatCurve { Id = "curve", Name = "Full", Value = 100 }),
+            [CpuAssignment()], Convert.ToBase64String(original));
+        var header = Assert.Single(result.Headers);
+        Assert.Null(header.Refusal);
+        Assert.Equal([97, 98, 99, 100], header.Points.Select(point => point.Value));
+        Assert.Equal(0, header.MaxError);
+        var warning = Assert.Single(header.Warnings, w => w.Contains("shortfall", StringComparison.Ordinal));
+        Assert.Contains("3 percentage points", warning);
+        Assert.Contains("0–3 °C", warning);
+    }
+
+    [Fact]
+    public void MatchesBruteForceOnRandomSmallGrids()
+    {
+        var random = new Random(7192);
+        for (var trial = 0; trial < 51; trial++)
+        {
+            var highestTemperature = trial == 0 ? 7 : random.Next(4, 8);
+            var highestDuty = trial == 0 ? 8 : random.Next(4, 9);
+            IEnumerable<CurvePoint> requested = trial == 0
+                ? [new(0, 0), new(0.6, 5.7), new(2.4, 7.5), new(4, 0), new(100, 0)]
+                : Enumerable.Range(0, 6).Select(point => new CurvePoint(
+                point is 0 ? 0 : point is 5 ? 100 : point + random.Next(1, 4) / 4d,
+                random.Next(0, highestDuty * 4 + 1) / 4d));
+            var shape = CurveShape.FromPoints(requested);
+            var fit = FourPointFit.Fit(shape, highestTemperature, highestDuty);
+            var samples = shape.Breaks.ToArray();
+            var optimum = (Shortfall: double.PositiveInfinity, Overshoot: double.PositiveInfinity);
+            foreach (var temperatures in Choices(highestTemperature))
+            foreach (var duties in Choices(highestDuty))
+            {
+                var candidate = temperatures.Zip(duties, (t, d) => new CurvePoint(t, d)).ToArray();
+                var score = Score(candidate, samples, shape);
+                if (score.Shortfall < optimum.Shortfall - 1e-9 ||
+                    Math.Abs(score.Shortfall - optimum.Shortfall) <= 1e-9 && score.Overshoot < optimum.Overshoot)
+                    optimum = score;
+            }
+
+            var result = Score(fit.Points, samples, shape);
+            Assert.Equal(optimum.Shortfall, result.Shortfall, 8);
+            Assert.Equal(optimum.Overshoot, result.Overshoot, 8);
+            Assert.Equal(result.Overshoot, fit.Overshoot, 8);
+            Assert.Equal(result.Shortfall, fit.Shortfalls.Select(range => range.Size).DefaultIfEmpty().Max(), 8);
+        }
+
+        static IEnumerable<int[]> Choices(int maximum)
+        {
+            for (var a = 0; a <= maximum - 3; a++)
+            for (var b = a + 1; b <= maximum - 2; b++)
+            for (var c = b + 1; c <= maximum - 1; c++)
+            for (var d = c + 1; d <= maximum; d++)
+                yield return [a, b, c, d];
+        }
+
+        static (double Shortfall, double Overshoot) Score(CurvePoint[] fit, double[] samples, CurveShape request)
+        {
+            var shortfall = 0d;
+            var overshoot = 0d;
+            foreach (var temperature in samples.Concat(fit.Select(knot => knot.Temperature)))
+            {
+                var value = request.At(temperature);
+                var actual = Interpolate(fit, temperature);
+                shortfall = Math.Max(shortfall, Math.Ceiling(value) - actual);
+                overshoot = Math.Max(overshoot, actual - value);
+            }
+            return (shortfall, overshoot);
+        }
+    }
+
+    [Theory]
+    [InlineData(21, false)]
+    [InlineData(201, true)]
+    public void TimesTheFullHeaderPlan(int pointCount, bool noisy)
+    {
+        var random = new Random(7192);
+        var graph = new GraphCurve
+        {
+            Id = "curve", Name = "Case", SourceId = "CPU Core",
+            Points = Enumerable.Range(0, pointCount).Select(i =>
+            {
+                var temperature = 100d * i / (pointCount - 1);
+                var noise = noisy ? random.NextDouble() * 30 - 15 : Math.Sin(temperature * 0.14) * 5;
+                return new CurvePoint(temperature, Math.Clamp(16 + temperature * 0.82 + noise, 0, 100));
+            }).ToArray()
+        };
+        var document = DocumentWith(graph);
+        var assignments = new[] { CpuAssignment() };
+        _ = HwmSetupData.Plan(HwmSetupData.TargetId, document, assignments, null);
+        var milliseconds = new double[5];
+        for (var i = 0; i < milliseconds.Length; i++)
+        {
+            var started = Stopwatch.GetTimestamp();
+            var result = HwmSetupData.Plan(HwmSetupData.TargetId, document, assignments, null);
+            milliseconds[i] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            Assert.Null(Assert.Single(result.Headers).Refusal);
+        }
+        Array.Sort(milliseconds);
+        output.WriteLine($"{pointCount}-point header plan median {milliseconds[2]:0.00} ms, maximum {milliseconds[^1]:0.00} ms.");
+#if !DEBUG
+        Assert.True(milliseconds[2] < 100, $"Median header plan took {milliseconds[2]:0.0} ms.");
+#endif
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-Target amd64-unicode
+Unicode true
 SetCompressor /SOLID lzma
 RequestExecutionLevel admin
 
@@ -37,7 +37,6 @@ ShowUninstDetails show
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Start Fantec"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchFantec
-!define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_LINK "PawnIO driver for hardware control"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://pawnio.eu/"
 !insertmacro MUI_PAGE_FINISH
@@ -131,7 +130,12 @@ Section "Fantec (required)" CoreSection
         !insertmacro RequireSuccess "Could not remove the existing Fantec service or tray startup entry."
     ${Else}
         !insertmacro SetupAction "$INSTDIR\${HELPER}" "Register"
-        !insertmacro RequireSuccess "Could not register the Fantec service."
+        ${If} $0 == "2"
+            DetailPrint "Fantec is installed, but its service could not start."
+            MessageBox MB_OK|MB_ICONEXCLAMATION "Fantec is installed, but its service could not start.$\r$\nSee the setup details for the reason." /SD IDOK
+        ${Else}
+            !insertmacro RequireSuccess "Could not register the Fantec service."
+        ${EndIf}
     ${EndIf}
 SectionEnd
 

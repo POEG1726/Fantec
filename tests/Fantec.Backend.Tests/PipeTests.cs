@@ -34,6 +34,12 @@ public sealed class PipeTests
                 client.SnapshotReceived += s => nextSnapshot.TrySetResult(s);
                 var doc = await client.GetDocumentAsync(ct);
                 Assert.Equal(6, doc.Curves.Count);
+                var fan = doc.Fans.Single(f => f.Id == "rear");
+                var editedName = await client.UpsertFanAsync(fan with { Name = "  ", SystemName = "Spoofed" }, ct);
+                var liveFan = editedName.Fans.Single(f => f.Id == fan.Id);
+                Assert.Empty(liveFan.Name);
+                Assert.Equal(fan.SystemName, liveFan.SystemName);
+                Assert.Equal(fan.SystemName, liveFan.DisplayName);
                 Assert.True((await nextSnapshot.Task.WaitAsync(ct)).Simulated);
 
                 var live = await CliAsync(pipe, ct, "--json", "get-snapshot");

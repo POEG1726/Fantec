@@ -1,0 +1,14 @@
+{
+ "board": "MS-7E92",
+ "bios": "E7E92AMSI.5A12",
+ "imageSha256": "ab728300efb7982cecd3c29e765a0ca5208f8c4669104a1a845132ee9a956dca",
+ "varName": "HwmSetupData",
+ "varGuid": "B4B6D1E7-039D-4CEF-8742-BA34DA443ECE",
+ "varSize": 948,
+ "sameFieldsAs": "msi-7e92-1a33-hwmsetupdata.json",
+ "evidence": {
+  "setupFields": "All 293 questions have the same prompt, offset, width, range, step, default and options. The level select conditions are the same for all 8 headers.",
+  "modules": "HardwareMonitorCorePei, HardwareMonitorCoreDxe, MsiApServiceSmi and UiMiddleware have the same size and differ in 12, 19, 19 and 7 bytes.",
+  "notCompared": "The Setup callbacks were not compared instruction by instruction. Nothing was run on a board."
+ }
+}

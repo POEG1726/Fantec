@@ -52,6 +52,7 @@ public static class HwmSetupData
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
         foreach (var assignment in assignments)
         {
+            var fan = document.Fans.FirstOrDefault(f => f.Id == assignment.FanId);
             try
             {
                 if (counts[assignment.HeaderId] > 1)
@@ -60,7 +61,9 @@ public static class HwmSetupData
                     string.Equals(h.Public.Id, assignment.HeaderId, StringComparison.OrdinalIgnoreCase));
                 if (header is null)
                     throw new ExportRefusal("Unknown BIOS header.");
-                var plan = PlanHeader(header, document, assignment, baseImage, sensors);
+                if (fan is null)
+                    throw new ExportRefusal("The assigned fan does not exist.");
+                var plan = PlanHeader(header, document, fan, assignment.Source, baseImage, sensors);
                 plans.Add(plan);
                 if (patched is not null)
                     foreach (var change in plan.Changes)
@@ -68,22 +71,21 @@ public static class HwmSetupData
             }
             catch (ExportRefusal refusal)
             {
-                plans.Add(new BiosHeaderPlan { HeaderId = assignment.HeaderId, Refusal = refusal.Message });
+                var message = fan is null ? refusal.Message : $"Fan '{fan.DisplayName}'. {refusal.Message}";
+                plans.Add(new BiosHeaderPlan { HeaderId = assignment.HeaderId, Refusal = message });
             }
         }
 
         return new BiosPlan(TargetId, plans, patched is null ? null : Convert.ToBase64String(patched));
     }
 
-    private static BiosHeaderPlan PlanHeader(HeaderSchema header, Document document, BiosAssignment assignment,
+    private static BiosHeaderPlan PlanHeader(HeaderSchema header, Document document, Fan fan, string sourceName,
         byte[]? baseImage, IReadOnlyList<SensorReading>? sensors)
     {
         var source = header.Source.Options.FirstOrDefault(option =>
-            string.Equals(option.Name, assignment.Source, StringComparison.OrdinalIgnoreCase));
+            string.Equals(option.Name, sourceName, StringComparison.OrdinalIgnoreCase));
         if (source.Name is null)
-            throw new ExportRefusal($"Unsupported BIOS temperature source '{assignment.Source}'.");
-        var fan = document.Fans.FirstOrDefault(f => f.Id == assignment.FanId) ??
-            throw new ExportRefusal("The assigned fan does not exist.");
+            throw new ExportRefusal($"Unsupported BIOS temperature source '{sourceName}'.");
 
         var mode = header.Mode.ReadOrDefault(baseImage);
         var level = header.Level.ReadOrDefault(baseImage);
@@ -99,15 +101,18 @@ public static class HwmSetupData
         var fitted = FourPointFit.Fit(desired, (int)critical);
         var warnings = new List<string>
         {
-            $"The firmware's existing critical temperature ({critical} °C), PWM/DC mode and step times are retained.",
-            "The fitting error covers the static temperature-to-duty curve. Firmware safety responses, software hysteresis and timing are separate."
+            $"For '{fan.DisplayName}', the firmware retains its critical temperature ({critical} °C), PWM/DC mode and step times.",
+            $"For '{fan.DisplayName}', MaxError is the largest static duty overshoot. Firmware safety responses, software hysteresis and timing are separate."
         };
         if (baseImage is null)
-            warnings.Add("This preview uses the firmware defaults for mode and critical temperature. Supply a base buffer to generate a patch.");
+            warnings.Add($"The '{fan.DisplayName}' preview uses the firmware defaults for mode and critical temperature. Supply a base buffer to generate a patch.");
         if (fan.StartDuty != 0 || fan.StopDuty != 0 || fan.AvoidRegions.Count != 0)
-            warnings.Add("Software start/stop behavior and avoid regions cannot be encoded in the BIOS curve.");
+            warnings.Add($"The BIOS curve for '{fan.DisplayName}' cannot encode software start/stop behavior or avoid regions.");
         if (mode == 1)
-            warnings.Add("DC voltage uses 0.12 V per integer duty percent, up to 12.00 V.");
+            warnings.Add($"For '{fan.DisplayName}', DC voltage uses 0.12 V per integer duty percent, up to 12.00 V.");
+        foreach (var shortfall in fitted.Shortfalls)
+            warnings.Add(FormattableString.Invariant(
+                $"For '{fan.DisplayName}', the maximum shortfall from the rounded request is {shortfall.Size:0.###} percentage points over {shortfall.From:0.###}–{shortfall.Through:0.###} °C."));
 
         var changes = new List<BiosFieldChange>();
         Add(header.Smart, 1);
@@ -122,7 +127,7 @@ public static class HwmSetupData
         }
         return new BiosHeaderPlan
         {
-            HeaderId = header.Public.Id, Points = fitted.Points, MaxError = fitted.Error,
+            HeaderId = header.Public.Id, Points = fitted.Points, MaxError = fitted.Overshoot,
             Warnings = warnings, Changes = changes
         };
 

@@ -25,6 +25,10 @@ public sealed class SimulatorBackend : IControlBackend
         public double Rpm { get; set; }
         public bool Spinning { get; set; }
         public bool Stalled { get; set; }
+        public double PulsePhase { get; set; }
+        public double LastPulse { get; set; } = double.NegativeInfinity;
+        public double PriorPulse { get; set; } = double.NegativeInfinity;
+        public int TachRpm { get; set; }
     }
 
     private sealed record TemperatureSpec(string Id, string Name, string Group, int Node, double Offset);
@@ -61,7 +65,7 @@ public sealed class SimulatorBackend : IControlBackend
     public static IReadOnlyList<SimulatedFanSpec> FanSpecifications { get; } = Array.AsReadOnly<SimulatedFanSpec>(
     [
         new("cpu", "CPU Fan", FanRole.CpuCooler, "rpm.cpu", 27, 18, 520, 1900, .81, .25),
-        new("pump", "Pump", FanRole.Pump, "rpm.pump", 66, 62, 1150, 3100, .92, .35),
+        new("pump", "Pump", FanRole.Pump, "rpm.pump", 59, 58, 1150, 3100, .92, .35),
         new("gpu1", "GPU Fan 1", FanRole.Gpu, "rpm.gpu1", 29, 20, 550, 2400, 1.15, .27),
         new("gpu2", "GPU Fan 2", FanRole.Gpu, "rpm.gpu2", 31, 22, 560, 2350, 1.12, .28),
         new("front1", "Front Intake 1", FanRole.Case, "rpm.front1", 25, 17, 330, 1450, .72, .25),
@@ -74,27 +78,40 @@ public sealed class SimulatorBackend : IControlBackend
     ]);
 
     private readonly TimeProvider _clock;
-    private readonly FanState[] _fans = FanSpecifications.Select(spec => new FanState(spec)).ToArray();
+    private readonly FanState[] _fans;
+    private readonly Random _tachNoise;
     private readonly double[] _temperature = [40, 41, 31, 30, 35, 39];
     private readonly HashSet<string> _dropouts = new(StringComparer.Ordinal);
     private bool _cpuSpike;
     private double _seconds;
 
-    public SimulatorBackend(TimeProvider? clock = null)
+    public SimulatorBackend(TimeProvider? clock = null, int seed = 0, Func<SimulatedFanSpec, SimulatedFanSpec>? configureFan = null)
     {
         _clock = clock ?? TimeProvider.System;
-        Fans = Array.AsReadOnly(FanSpecifications.Select(s =>
-            new BackendFan(s.Id, s.Name, s.Role, s.SpeedSensorId is null ? null : s.MaxRpm)).ToArray());
+        _tachNoise = new Random(seed);
+        _fans = FanSpecifications.Select(spec => new FanState(configureFan?.Invoke(spec) ?? spec)).ToArray();
+        Fans = Array.AsReadOnly(_fans.Select(fan => fan.Spec).Select(spec =>
+            new BackendFan(spec.Id, spec.Name, spec.Role, spec.SpeedSensorId is null ? null : spec.MaxRpm, spec.SpeedSensorId)).ToArray());
         foreach (var fan in _fans)
         {
             var duty = EffectiveDuty(fan);
             fan.Spinning = fan.Spec.SpeedSensorId is not null && duty >= fan.Spec.StartDuty;
             fan.Rpm = fan.Spinning ? fan.Spec.RunningRpm(duty) : 0;
+            if (fan.Rpm > 0)
+            {
+                var period = 30 / fan.Rpm;
+                fan.PulsePhase = .5;
+                fan.LastPulse = -.5 * period;
+                fan.PriorPulse = -1.5 * period;
+            }
         }
+
+        RefreshTachometers();
     }
 
     public bool Simulated => true;
     public IReadOnlyList<BackendFan> Fans { get; }
+    public long? TachometerSequence { get; private set; } = 0;
     public double? GetDuty(string fanId) => FindFan(fanId).Duty;
     public double GetEffectiveDuty(string fanId) => EffectiveDuty(FindFan(fanId));
 
@@ -116,7 +133,7 @@ public sealed class SimulatorBackend : IControlBackend
 
     public void SetSensorDropout(string sensorId, bool active)
     {
-        if (!TemperatureSensors.Any(s => s.Id == sensorId) && !FanSpecifications.Any(s => s.SpeedSensorId == sensorId))
+        if (!TemperatureSensors.Any(s => s.Id == sensorId) && !_fans.Any(fan => fan.Spec.SpeedSensorId == sensorId))
             throw new ArgumentException("Unknown simulated sensor.", nameof(sensorId));
         if (active)
             _dropouts.Add(sensorId);
@@ -138,17 +155,15 @@ public sealed class SimulatorBackend : IControlBackend
             });
         }
 
-        for (var index = 0; index < _fans.Length; index++)
+        foreach (var fan in _fans)
         {
-            var fan = _fans[index];
             if (fan.Spec.SpeedSensorId is not { } id)
                 continue;
 
-            var noise = 1 + .0025 * Math.Sin(_seconds * 8.31 + index * 1.77) + .001 * Math.Sin(_seconds * 3.37 - index);
             sensors.Add(new SensorReading
             {
                 Id = id, Name = $"{fan.Spec.Name} RPM", Group = fan.Spec.Role == FanRole.Gpu ? "GPU" : "Motherboard",
-                Kind = SensorKind.FanSpeed, Value = _dropouts.Contains(id) ? null : fan.Rpm < 12 ? 0 : Math.Round(fan.Rpm * noise)
+                Kind = SensorKind.FanSpeed, Value = _dropouts.Contains(id) ? null : fan.TachRpm
             });
         }
 
@@ -157,33 +172,38 @@ public sealed class SimulatorBackend : IControlBackend
 
     public void Advance(TimeSpan elapsed)
     {
-        var remaining = elapsed.TotalSeconds;
-        if (remaining < 0)
+        if (elapsed < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(elapsed));
 
-        while (remaining > 0)
+        var target = _seconds + elapsed.TotalSeconds;
+        while (_seconds < target)
         {
-            var step = Math.Min(remaining, .1);
-            remaining -= step;
-            _seconds += step;
+            var nextTach = TachometerSequence!.Value + 1;
+            var end = Math.Min(target, Math.Min(_seconds + .05, nextTach));
+            var step = end - _seconds;
+            _seconds = end;
             AdvanceFans(step);
             AdvanceTemperatures(step);
+            if (_seconds == nextTach)
+            {
+                TachometerSequence = nextTach;
+                RefreshTachometers();
+            }
         }
     }
 
     public Document CreateDocument(bool demo = false)
     {
         var fanCurves = new[] { "demo.cpu", "demo.pump", "demo.gpu", "demo.gpu", "demo.case", "demo.case", "demo.rear", "demo.top", "demo.case" };
-        var fans = FanSpecifications.Select((spec, index) =>
+        var fans = _fans.Select(fan => fan.Spec).Select((spec, index) =>
         {
             var paired = demo && spec.SpeedSensorId is not null;
             return new Fan
             {
-                Id = spec.Id, Name = spec.Name, Role = spec.Role, Order = index, Enabled = paired,
+                Id = spec.Id, Name = "", SystemName = spec.Name, Role = spec.Role, Order = index, Enabled = paired,
                 SpeedSensorId = paired ? spec.SpeedSensorId : null,
                 CurveId = paired ? fanCurves[index] : null,
                 StartDuty = paired ? spec.StartDuty : 0, StopDuty = paired ? spec.StopDuty : 0,
-                MinDuty = spec.Role == FanRole.Pump ? 60 : 0,
                 Calibration = paired ? DemoCalibration(spec) : null
             };
         }).ToArray();
@@ -246,7 +266,42 @@ public sealed class SimulatorBackend : IControlBackend
             fan.Spinning = !fan.Stalled && fan.Spec.SpeedSensorId is not null &&
                 duty >= (fan.Spinning ? fan.Spec.StopDuty : fan.Spec.StartDuty);
             var target = fan.Spinning ? fan.Spec.RunningRpm(duty) : 0;
+            var priorRpm = fan.Rpm;
             fan.Rpm = Approach(fan.Rpm, target, fan.Spec.Inertia, step);
+            AddTachPulses(fan, step, (priorRpm + fan.Rpm) / 2);
+        }
+    }
+
+    private void AddTachPulses(FanState fan, double step, double averageRpm)
+    {
+        var pulses = averageRpm * step / 30;
+        var total = fan.PulsePhase + pulses;
+        var count = (int)total;
+        for (var pulse = 1; pulse <= count; pulse++)
+        {
+            fan.PriorPulse = fan.LastPulse;
+            fan.LastPulse = _seconds - step + step * (pulse - fan.PulsePhase) / pulses;
+        }
+
+        fan.PulsePhase = total - count;
+    }
+
+    private void RefreshTachometers()
+    {
+        // A two-pulse tachometer reports RPM from the measured period between edges.
+        // Use a 1 MHz timer, a seeded ±0.2% period jitter, and a one-second reading cadence.
+        const double ticksPerSecond = 1_000_000;
+        foreach (var fan in _fans)
+        {
+            var period = fan.LastPulse - fan.PriorPulse;
+            if (_seconds - fan.LastPulse > 1 || !double.IsFinite(period) || period <= 0)
+            {
+                fan.TachRpm = 0;
+                continue;
+            }
+
+            var ticks = Math.Max(1, Math.Round(period * ticksPerSecond * (1 + .004 * (_tachNoise.NextDouble() - .5))));
+            fan.TachRpm = (int)Math.Round(30 * ticksPerSecond / ticks);
         }
     }
 

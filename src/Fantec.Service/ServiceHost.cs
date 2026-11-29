@@ -41,7 +41,7 @@ internal sealed class ServiceHost : IDisposable
             backend = created;
             var seed = backend is SimulatorBackend simulator ? simulator.CreateDocument(options.Demo) : new Document
             {
-                Fans = backend.Fans.Select((fan, i) => new Fan { Id = fan.Id, Name = fan.Name, Role = fan.Role, Order = i }).ToArray()
+                Fans = backend.Fans.Select((fan, i) => new Fan { Id = fan.Id, Name = "", SystemName = fan.Name, Role = fan.Role, Order = i }).ToArray()
             };
             engine = new ControlEngine(backend, options.DataDirectory, seed, clock, ProcessRunning);
             if (backend is HardwareProcessBackend hardware)
@@ -319,12 +319,7 @@ internal sealed class ServiceHost : IDisposable
             "getSnapshot" => Element(engine.Snapshot),
             "getHistory" => Element(engine.GetHistory(Required(a.Ids, "ids"))),
             "getEvents" => Element(engine.Events(a.Max ?? 100)),
-            "upsertFan" => Mutate(() =>
-            {
-                var fan = Required(a.Fan, "fan");
-                _ = engine.FindFan(fan.Id);
-                return store.Edit(doc => doc with { Fans = Upsert(doc.Fans, fan, x => x.Id) });
-            }),
+            "upsertFan" => Element(engine.UpsertFan(Required(a.Fan, "fan"))),
             "upsertCurve" => Mutate(() => store.Edit(doc => doc with { Curves = Upsert(doc.Curves, Required(a.Curve, "curve"), x => x.Id) })),
             "deleteCurve" => Mutate(() => store.Edit(doc => doc with { Curves = Delete(doc.Curves, Required(a.Id, "id"), x => x.Id) })),
             "upsertCustomSensor" => Mutate(() => store.Edit(doc => doc with

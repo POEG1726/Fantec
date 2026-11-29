@@ -1,0 +1,247 @@
+using Fantec.App.Services;
+using Fantec.App.ViewModels;
+using Fantec.App.Views;
+using Fantec.Contracts;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
+using Windows.System;
+
+namespace Fantec.App;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly Session _session;
+    private readonly SensorPanel _sensors;
+    private readonly SettingsView _settings;
+    private bool _setupShown, _trayChecked;
+
+    public MainWindow(IFantecClient client)
+    {
+        InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleBar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "fantec.ico"));
+        var scale = Scale();
+        AppWindow.Resize(new SizeInt32((int)(1320 * scale), (int)(860 * scale)));
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = (int)(1180 * scale);
+            presenter.PreferredMinimumHeight = (int)(680 * scale);
+        }
+
+        _session = new Session(client, DispatcherQueue);
+        Home.Attach(_session);
+        Home.SensorsRequested += id => ShowPanel(true, id);
+        _sensors = new SensorPanel(_session);
+        _sensors.CloseRequested += () => ShowPanel(false);
+        PanelHost.Child = _sensors;
+        _settings = new SettingsView(_session);
+        _settings.SetupRequested += async () => await ShowSetupAsync();
+        SettingsHost.Content = _settings;
+
+        _session.DocumentChanged += OnDocument;
+        _session.SnapshotChanged += OnSnapshot;
+        _session.ConnectionChanged += () => ConnectionBar.IsOpen = !_session.Connected;
+        _session.Failed += message => { ErrorBar.Message = message; ErrorBar.IsOpen = true; };
+        _session.EventLogged += e =>
+        {
+            if (e.Level == EventLevel.Info) return;
+            EventBar.Severity = e.Level == EventLevel.Error ? InfoBarSeverity.Error : InfoBarSeverity.Warning;
+            EventBar.Message = e.Message;
+            EventBar.IsOpen = true;
+        };
+        for (var i = 0; i < 9; i++)
+        {
+            var index = i;
+            var key = new KeyboardAccelerator { Key = VirtualKey.Number1 + i, Modifiers = VirtualKeyModifiers.Control };
+            key.Invoked += async (_, e) => { e.Handled = true; await LoadSlotAsync(index); };
+            Root.KeyboardAccelerators.Add(key);
+        }
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        Root.Loaded += async (_, _) => await _session.StartAsync();
+        Root.ActualThemeChanged += (_, _) => Theming.ApplyCaption(AppWindow, Root.ActualTheme);
+        Closed += async (_, _) => await client.DisposeAsync();
+        Select(HomeButton);
+    }
+
+    private double Scale()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        return Math.Max(1, Native.GetDpiForWindow(hwnd) / 96.0);
+    }
+
+    private void OnDocument()
+    {
+        var d = _session.Document;
+        Theming.Apply(Root, AppWindow, d.Settings);
+        var rows = new List<SlotRow>();
+        if (d.LastUnsavedAt is { } unsaved)
+            rows.Add(new SlotRow { Index = SlotRow.LastUnsavedIndex, Name = "Last unsaved", Status = Date(unsaved), HasData = true, Active = false });
+        foreach (var s in d.Slots)
+        {
+            var active = d.ActiveSlot == s.Index;
+            var status = !s.HasData ? "Empty" : s.SavedAt is { } at ? Date(at) : "Saved";
+            rows.Add(new SlotRow
+            {
+                Index = s.Index, Name = s.Name + (active && d.HasUnsavedChanges ? " •" : ""), Status = status, HasData = s.HasData, Active = active,
+            });
+        }
+        SlotList.ItemsSource = rows;
+        AddSlotButton.Visibility = d.Slots.Count < 10 ? Visibility.Visible : Visibility.Collapsed;
+        DraftBar.IsOpen = d.RestoredDraft;
+        OnSnapshot();
+        if (!_trayChecked && _session.Connected && !_session.Snapshot.Simulated)
+        {
+            _trayChecked = true;
+            var tray = Path.Combine(AppContext.BaseDirectory, "Fantec.Tray.exe");
+            if (d.Settings.StartWithWindows && File.Exists(tray)) System.Diagnostics.Process.Start(tray)?.Dispose();      // it exits by itself when one already runs
+        }
+        if (!d.Settings.SetupCompleted && !_setupShown && _session.Connected && d.Revision > 0)
+        {
+            _setupShown = true;
+            _ = ShowSetupAsync();
+        }
+    }
+
+    public void BringToFront()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        AppWindow.MoveInZOrderAtTop();
+        Activate();
+        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(nint window);
+
+    private static string Date(DateTimeOffset when) => when.LocalDateTime.ToString(when.LocalDateTime.Date == DateTime.Today ? "'Today' HH:mm" : "d MMM yyyy HH:mm");
+
+    private void OnSnapshot()
+    {
+        var s = _session.Snapshot;
+        var parts = new List<string>();
+        if (s.Simulated) parts.Add("Simulation");
+        if (s.Paused) parts.Add("Paused, BIOS control");
+        if (s.BoostSecondsRemaining is > 0) parts.Add($"Boost {TimeSpan.FromSeconds(s.BoostSecondsRemaining.Value):m\\:ss}");
+        if (s.Calibration.Running) parts.Add($"Calibrating {s.Calibration.Percent:0} %");
+        if (s.Pairing.Running) parts.Add($"Pairing {s.Pairing.Percent:0} %");
+        if (_session.Document.HasUnsavedChanges) parts.Add("Unsaved changes");
+        StatusText.Text = string.Join("  ·  ", parts);
+    }
+
+    private async Task ShowSetupAsync()
+    {
+        ShowPanel(false);
+        await SetupDialog.ShowAsync(_session, Root.XamlRoot);
+    }
+
+    private void ShowPanel(bool show, string? curveId = null)
+    {
+        PanelHost.Visibility = Scrim.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+        if (curveId is null) _sensors.Browse(); else _sensors.PickFor(curveId);
+    }
+
+    private void Select(Button button)
+    {
+        foreach (var b in new[] { HomeButton, SensorsButton, SettingsButton })
+            b.Background = b == button ? Theming.Brush(Root, "FWash") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var home = button == HomeButton;
+        Home.Visibility = HomeActions.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+        SettingsHost.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        PageTitle.Text = home ? "Home" : "Settings";
+        if (!home) _settings.Refresh();
+    }
+
+    private void OnHome(object sender, RoutedEventArgs e) => Select(HomeButton);
+    private void OnSettings(object sender, RoutedEventArgs e) => Select(SettingsButton);
+    private void OnSensors(object sender, RoutedEventArgs e) => ShowPanel(true);
+    private void OnScrimTapped(object sender, TappedRoutedEventArgs e) => ShowPanel(false);
+
+    private static SlotRow? Slot(object sender) => (sender as FrameworkElement)?.DataContext as SlotRow;
+
+    private async void OnLoadSlot(object sender, RoutedEventArgs e)
+    {
+        if (Slot(sender) is { } row) await LoadSlotAsync(row.Index);
+    }
+
+    private async Task LoadSlotAsync(int index)
+    {
+        if (index == SlotRow.LastUnsavedIndex) await _session.EditAsync(c => c.RestoreLastUnsavedAsync());
+        else if (_session.Document.Slots.Any(s => s.Index == index && s.HasData)) await _session.EditAsync(c => c.LoadSlotAsync(index));
+    }
+
+    private async void OnSaveSlot(object sender, RoutedEventArgs e)
+    {
+        if (Slot(sender) is { } row) await SaveSlotAsync(row.Index);
+    }
+
+    private async Task SaveSlotAsync(int index, bool ask = true)
+    {
+        var slot = _session.Document.Slots.First(s => s.Index == index);
+        if (ask && slot.HasData && !await Dialogs.ConfirmAsync(Root.XamlRoot, $"Overwrite {slot.Name}?", "The saved profile is replaced by the current setup.", "Overwrite")) return;
+        await _session.EditAsync(c => c.SaveSlotAsync(index));
+    }
+
+    private async void OnRenameSlot(object sender, RoutedEventArgs e)
+    {
+        if (Slot(sender) is not { } row) return;
+        var box = new TextBox { Text = _session.Document.Slots.First(s => s.Index == row.Index).Name, Width = 320, MaxLength = 40 };
+        if (await Dialogs.Create(Root.XamlRoot, "Rename profile", box, "Rename", "Cancel").OpenAsync() == ContentDialogResult.Primary && box.Text.Trim().Length > 0)
+            await _session.EditAsync(c => c.RenameSlotAsync(row.Index, box.Text.Trim()));
+    }
+
+    private async void OnClearSlot(object sender, RoutedEventArgs e)
+    {
+        if (Slot(sender) is { HasData: true } row && await Dialogs.ConfirmAsync(Root.XamlRoot, $"Clear {row.Name}?", "The saved profile is deleted. This cannot be undone.", "Clear"))
+            await _session.EditAsync(c => c.ClearSlotAsync(row.Index));
+    }
+
+    private async void OnAddSlot(object sender, RoutedEventArgs e) => await _session.EditAsync(c => c.AddSlotAsync());
+
+    private async void OnPair(object sender, RoutedEventArgs e) => await PairingPanel.ShowAsync(_session, Root.XamlRoot);
+    private async void OnCalibrate(object sender, RoutedEventArgs e) => await CalibrationPanel.ShowAsync(_session, Root.XamlRoot);
+    private async void OnDiscardDraft(object sender, RoutedEventArgs e) => await _session.EditAsync(c => c.DiscardDraftAsync());
+    private async void OnDraftDismissed(InfoBar sender, object args) => await _session.EditAsync(c => c.DismissDraftNoticeAsync());
+
+    private bool Typing => FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox;
+
+    private async void OnUndoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        if (Typing) return;
+        e.Handled = true;
+        await _session.EditAsync(c => c.UndoAsync());
+    }
+
+    private async void OnRedoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        if (Typing) return;
+        e.Handled = true;
+        await _session.EditAsync(c => c.RedoAsync());
+    }
+
+    private async void OnSaveKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = true;
+        if (_session.Document.ActiveSlot is { } slot) await SaveSlotAsync(slot, ask: false);
+        else if (_session.Document.Slots.FirstOrDefault(s => !s.HasData) is { } empty) await SaveSlotAsync(empty.Index);
+    }
+
+    private void OnSearchKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = true;
+        ShowPanel(true);
+    }
+
+    private async void OnRefreshKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = true;
+        await _session.RunAsync(() => _session.Client.RefreshSensorsAsync());
+    }
+}

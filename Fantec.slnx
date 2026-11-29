@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fantec.Contracts/Fantec.Contracts.csproj" />
+  </Folder>
+</Solution>

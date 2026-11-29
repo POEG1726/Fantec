@@ -1,0 +1,4556 @@
+{
+ "board": "MS-7E92",
+ "bios": "E7E92AMSI.1A33",
+ "imageSha256": "978b095bfc19e981ea4121da25614da283dfdd4b5a30457f2277c415a4fc17e5",
+ "varName": "HwmSetupData",
+ "varGuid": "B4B6D1E7-039D-4CEF-8742-BA34DA443ECE",
+ "varSize": 948,
+ "fields": [
+  {
+   "kind": "Numeric",
+   "prompt": "Hardware Monitor Major Version",
+   "qid": "0x103",
+   "offset": 0,
+   "bits": 32,
+   "min": 0,
+   "max": 4294967295,
+   "step": 1,
+   "default": 3,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "Hardware Monitor Minor Version",
+   "qid": "0x104",
+   "offset": 4,
+   "bits": 32,
+   "min": 0,
+   "max": 4294967295,
+   "step": 1,
+   "default": 1,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "Voltage Amount",
+   "qid": "0x10E",
+   "offset": 8,
+   "bits": 8,
+   "min": 0,
+   "max": 255,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "Temperature Amount",
+   "qid": "0x10F",
+   "offset": 9,
+   "bits": 8,
+   "min": 0,
+   "max": 255,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "Fan Amount",
+   "qid": "0x110",
+   "offset": 10,
+   "bits": 8,
+   "min": 0,
+   "max": 255,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 Smart Fan Control",
+   "qid": "0x27B9",
+   "offset": 11,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 fan type auto detect",
+   "qid": "0x27BA",
+   "offset": 16,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 current fan control mode",
+   "qid": "0x27BB",
+   "offset": 17,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 level select",
+   "qid": "0x27BC",
+   "offset": 19,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 temperature source select",
+   "qid": "0x27BE",
+   "offset": 12,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 1 Temperature",
+   "qid": "0x27BF",
+   "offset": 20,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 2 Temperature",
+   "qid": "0x27C0",
+   "offset": 21,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 45,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 3 Temperature",
+   "qid": "0x27C1",
+   "offset": 22,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 65,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 4 Temperature",
+   "qid": "0x27C2",
+   "offset": 23,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 80,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 5 Temperature",
+   "qid": "0x27C3",
+   "offset": 24,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 80,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 6 Temperature",
+   "qid": "0x27C4",
+   "offset": 25,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 80,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 7 Temperature",
+   "qid": "0x27C5",
+   "offset": 26,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 80,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level add Temperature",
+   "qid": "0x27C6",
+   "offset": 27,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 1 Fan Speed",
+   "qid": "0x27C7",
+   "offset": 29,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 20,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 2 Fan Speed",
+   "qid": "0x27C8",
+   "offset": 30,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 35,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 3 Fan Speed",
+   "qid": "0x27C9",
+   "offset": 31,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 4 Fan Speed",
+   "qid": "0x27CA",
+   "offset": 32,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 5 Fan Speed",
+   "qid": "0x27CB",
+   "offset": 33,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 6 Fan Speed",
+   "qid": "0x27CC",
+   "offset": 34,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 7 Fan Speed",
+   "qid": "0x27CD",
+   "offset": 35,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level add Fan Speed",
+   "qid": "0x27CE",
+   "offset": 36,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 1 Fan Speed (V)",
+   "qid": "0x27CF",
+   "offset": 37,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 240,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 2 Fan Speed (V)",
+   "qid": "0x27D0",
+   "offset": 39,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 420,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 3 Fan Speed (V)",
+   "qid": "0x27D1",
+   "offset": 41,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 4 Fan Speed (V)",
+   "qid": "0x27D2",
+   "offset": 43,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 5 Fan Speed (V)",
+   "qid": "0x27D3",
+   "offset": 45,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 6 Fan Speed (V)",
+   "qid": "0x27D4",
+   "offset": 47,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level 7 Fan Speed (V)",
+   "qid": "0x27D5",
+   "offset": 49,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 level add Fan Speed (V)",
+   "qid": "0x27D6",
+   "offset": 51,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "CPU Fan 1 critical temperature",
+   "qid": "0x27D7",
+   "offset": 28,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 fan fail",
+   "qid": "0x27D8",
+   "offset": 18,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 step up time",
+   "qid": "0x27D9",
+   "offset": 53,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 step down time",
+   "qid": "0x27DA",
+   "offset": 54,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU Fan 1 Group Fan ComboBox",
+   "qid": "0x111",
+   "offset": 55,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 Smart Fan Control",
+   "qid": "0x27DD",
+   "offset": 79,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 fan type auto detect",
+   "qid": "0x27DE",
+   "offset": 84,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 current fan control mode",
+   "qid": "0x27DF",
+   "offset": 85,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 level select",
+   "qid": "0x27E0",
+   "offset": 87,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 temperature source select",
+   "qid": "0x27E2",
+   "offset": 80,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 1 Temperature",
+   "qid": "0x27E3",
+   "offset": 88,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 35,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 2 Temperature",
+   "qid": "0x27E4",
+   "offset": 89,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 3 Temperature",
+   "qid": "0x27E5",
+   "offset": 90,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 4 Temperature",
+   "qid": "0x27E6",
+   "offset": 91,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 5 Temperature",
+   "qid": "0x27E7",
+   "offset": 92,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 6 Temperature",
+   "qid": "0x27E8",
+   "offset": 93,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 7 Temperature",
+   "qid": "0x27E9",
+   "offset": 94,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level add Temperature",
+   "qid": "0x27EA",
+   "offset": 95,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 Fan Speed",
+   "qid": "0x27EB",
+   "offset": 97,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 1 Fan Speed",
+   "qid": "0x27EC",
+   "offset": 98,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 2 Fan Speed",
+   "qid": "0x27ED",
+   "offset": 99,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 3 Fan Speed",
+   "qid": "0x27EE",
+   "offset": 100,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 4 Fan Speed",
+   "qid": "0x27EF",
+   "offset": 101,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 5 Fan Speed",
+   "qid": "0x27F0",
+   "offset": 102,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 6 Fan Speed",
+   "qid": "0x27F1",
+   "offset": 103,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 7 Fan Speed",
+   "qid": "0x27F2",
+   "offset": 104,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level add Fan Speed",
+   "qid": "0x27F3",
+   "offset": 105,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 Fan Speed (V)",
+   "qid": "0x27F4",
+   "offset": 106,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 1 Fan Speed (V)",
+   "qid": "0x27F5",
+   "offset": 108,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 2 Fan Speed (V)",
+   "qid": "0x27F6",
+   "offset": 110,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 3 Fan Speed (V)",
+   "qid": "0x27F7",
+   "offset": 112,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 4 Fan Speed (V)",
+   "qid": "0x27F8",
+   "offset": 114,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 5 Fan Speed (V)",
+   "qid": "0x27F9",
+   "offset": 116,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 6 Fan Speed (V)",
+   "qid": "0x27FA",
+   "offset": 118,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level 7 Fan Speed (V)",
+   "qid": "0x27FB",
+   "offset": 120,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 level add Fan Speed (V)",
+   "qid": "0x27FC",
+   "offset": 122,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP Fan 1 critical temperature",
+   "qid": "0x27FD",
+   "offset": 96,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 fan fail",
+   "qid": "0x27FE",
+   "offset": 86,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 step up time",
+   "qid": "0x27FF",
+   "offset": 124,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 step down time",
+   "qid": "0x2800",
+   "offset": 125,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP Fan 1 Group Fan ComboBox",
+   "qid": "0x112",
+   "offset": 126,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 Smart Fan Control",
+   "qid": "0x2803",
+   "offset": 199,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 fan type auto detect",
+   "qid": "0x2804",
+   "offset": 204,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 current fan control mode",
+   "qid": "0x2805",
+   "offset": 205,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 level select",
+   "qid": "0x2806",
+   "offset": 207,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 temperature source select",
+   "qid": "0x2808",
+   "offset": 200,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 1 Temperature",
+   "qid": "0x2809",
+   "offset": 208,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 35,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 2 Temperature",
+   "qid": "0x280A",
+   "offset": 209,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 3 Temperature",
+   "qid": "0x280B",
+   "offset": 210,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 4 Temperature",
+   "qid": "0x280C",
+   "offset": 211,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 5 Temperature",
+   "qid": "0x280D",
+   "offset": 212,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 6 Temperature",
+   "qid": "0x280E",
+   "offset": 213,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 7 Temperature",
+   "qid": "0x280F",
+   "offset": 214,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level add Temperature",
+   "qid": "0x2810",
+   "offset": 215,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 Fan Speed",
+   "qid": "0x2811",
+   "offset": 217,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 1 Fan Speed",
+   "qid": "0x2812",
+   "offset": 218,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 2 Fan Speed",
+   "qid": "0x2813",
+   "offset": 219,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 3 Fan Speed",
+   "qid": "0x2814",
+   "offset": 220,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 4 Fan Speed",
+   "qid": "0x2815",
+   "offset": 221,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 5 Fan Speed",
+   "qid": "0x2816",
+   "offset": 222,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 6 Fan Speed",
+   "qid": "0x2817",
+   "offset": 223,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 7 Fan Speed",
+   "qid": "0x2818",
+   "offset": 224,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level add Fan Speed",
+   "qid": "0x2819",
+   "offset": 225,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 Fan Speed (V)",
+   "qid": "0x281A",
+   "offset": 226,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 1 Fan Speed (V)",
+   "qid": "0x281B",
+   "offset": 228,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 2 Fan Speed (V)",
+   "qid": "0x281C",
+   "offset": 230,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 3 Fan Speed (V)",
+   "qid": "0x281D",
+   "offset": 232,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 4 Fan Speed (V)",
+   "qid": "0x281E",
+   "offset": 234,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 5 Fan Speed (V)",
+   "qid": "0x281F",
+   "offset": 236,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 6 Fan Speed (V)",
+   "qid": "0x2820",
+   "offset": 238,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level 7 Fan Speed (V)",
+   "qid": "0x2821",
+   "offset": 240,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 level add Fan Speed (V)",
+   "qid": "0x2822",
+   "offset": 242,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "PUMP_SYS Fan 1 critical temperature",
+   "qid": "0x2823",
+   "offset": 216,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 fan fail",
+   "qid": "0x2824",
+   "offset": 206,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 step up time",
+   "qid": "0x2825",
+   "offset": 244,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 step down time",
+   "qid": "0x2826",
+   "offset": 245,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "PUMP_SYS Fan 1 Group Fan ComboBox",
+   "qid": "0x113",
+   "offset": 246,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 Smart Fan Control",
+   "qid": "0x2829",
+   "offset": 271,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 fan type auto detect",
+   "qid": "0x282A",
+   "offset": 276,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 current fan control mode",
+   "qid": "0x282B",
+   "offset": 277,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 level select",
+   "qid": "0x282C",
+   "offset": 279,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 temperature source select",
+   "qid": "0x282E",
+   "offset": 272,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 1 Temperature",
+   "qid": "0x282F",
+   "offset": 280,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 2 Temperature",
+   "qid": "0x2830",
+   "offset": 281,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 55,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 3 Temperature",
+   "qid": "0x2831",
+   "offset": 282,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 4 Temperature",
+   "qid": "0x2832",
+   "offset": 283,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 5 Temperature",
+   "qid": "0x2833",
+   "offset": 284,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 6 Temperature",
+   "qid": "0x2834",
+   "offset": 285,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 7 Temperature",
+   "qid": "0x2835",
+   "offset": 286,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level add Temperature",
+   "qid": "0x2836",
+   "offset": 287,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 Fan Speed",
+   "qid": "0x2837",
+   "offset": 289,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 60,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 1 Fan Speed",
+   "qid": "0x2838",
+   "offset": 290,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 2 Fan Speed",
+   "qid": "0x2839",
+   "offset": 291,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 3 Fan Speed",
+   "qid": "0x283A",
+   "offset": 292,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 4 Fan Speed",
+   "qid": "0x283B",
+   "offset": 293,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 5 Fan Speed",
+   "qid": "0x283C",
+   "offset": 294,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 6 Fan Speed",
+   "qid": "0x283D",
+   "offset": 295,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 7 Fan Speed",
+   "qid": "0x283E",
+   "offset": 296,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level add Fan Speed",
+   "qid": "0x283F",
+   "offset": 297,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 Fan Speed (V)",
+   "qid": "0x2840",
+   "offset": 298,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 720,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 1 Fan Speed (V)",
+   "qid": "0x2841",
+   "offset": 300,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 2 Fan Speed (V)",
+   "qid": "0x2842",
+   "offset": 302,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 3 Fan Speed (V)",
+   "qid": "0x2843",
+   "offset": 304,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 4 Fan Speed (V)",
+   "qid": "0x2844",
+   "offset": 306,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 5 Fan Speed (V)",
+   "qid": "0x2845",
+   "offset": 308,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 6 Fan Speed (V)",
+   "qid": "0x2846",
+   "offset": 310,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level 7 Fan Speed (V)",
+   "qid": "0x2847",
+   "offset": 312,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 level add Fan Speed (V)",
+   "qid": "0x2848",
+   "offset": 314,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 1 critical temperature",
+   "qid": "0x2849",
+   "offset": 288,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 fan fail",
+   "qid": "0x284A",
+   "offset": 278,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 step up time",
+   "qid": "0x284B",
+   "offset": 316,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 step down time",
+   "qid": "0x284C",
+   "offset": 317,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 1 Group Fan ComboBox",
+   "qid": "0x114",
+   "offset": 318,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 Smart Fan Control",
+   "qid": "0x284F",
+   "offset": 319,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 fan type auto detect",
+   "qid": "0x2850",
+   "offset": 324,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 current fan control mode",
+   "qid": "0x2851",
+   "offset": 325,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 level select",
+   "qid": "0x2852",
+   "offset": 327,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 temperature source select",
+   "qid": "0x2854",
+   "offset": 320,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 1 Temperature",
+   "qid": "0x2855",
+   "offset": 328,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 2 Temperature",
+   "qid": "0x2856",
+   "offset": 329,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 55,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 3 Temperature",
+   "qid": "0x2857",
+   "offset": 330,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 4 Temperature",
+   "qid": "0x2858",
+   "offset": 331,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 5 Temperature",
+   "qid": "0x2859",
+   "offset": 332,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 6 Temperature",
+   "qid": "0x285A",
+   "offset": 333,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 7 Temperature",
+   "qid": "0x285B",
+   "offset": 334,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level add Temperature",
+   "qid": "0x285C",
+   "offset": 335,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 Fan Speed",
+   "qid": "0x285D",
+   "offset": 337,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 60,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 1 Fan Speed",
+   "qid": "0x285E",
+   "offset": 338,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 2 Fan Speed",
+   "qid": "0x285F",
+   "offset": 339,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 3 Fan Speed",
+   "qid": "0x2860",
+   "offset": 340,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 4 Fan Speed",
+   "qid": "0x2861",
+   "offset": 341,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 5 Fan Speed",
+   "qid": "0x2862",
+   "offset": 342,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 6 Fan Speed",
+   "qid": "0x2863",
+   "offset": 343,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 7 Fan Speed",
+   "qid": "0x2864",
+   "offset": 344,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level add Fan Speed",
+   "qid": "0x2865",
+   "offset": 345,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 Fan Speed (V)",
+   "qid": "0x2866",
+   "offset": 346,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 720,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 1 Fan Speed (V)",
+   "qid": "0x2867",
+   "offset": 348,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 2 Fan Speed (V)",
+   "qid": "0x2868",
+   "offset": 350,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 3 Fan Speed (V)",
+   "qid": "0x2869",
+   "offset": 352,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 4 Fan Speed (V)",
+   "qid": "0x286A",
+   "offset": 354,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 5 Fan Speed (V)",
+   "qid": "0x286B",
+   "offset": 356,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 6 Fan Speed (V)",
+   "qid": "0x286C",
+   "offset": 358,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level 7 Fan Speed (V)",
+   "qid": "0x286D",
+   "offset": 360,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 level add Fan Speed (V)",
+   "qid": "0x286E",
+   "offset": 362,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 2 critical temperature",
+   "qid": "0x286F",
+   "offset": 336,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 fan fail",
+   "qid": "0x2870",
+   "offset": 326,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 step up time",
+   "qid": "0x2871",
+   "offset": 364,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 step down time",
+   "qid": "0x2872",
+   "offset": 365,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 2 Group Fan ComboBox",
+   "qid": "0x115",
+   "offset": 366,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 Smart Fan Control",
+   "qid": "0x2875",
+   "offset": 367,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 fan type auto detect",
+   "qid": "0x2876",
+   "offset": 372,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 current fan control mode",
+   "qid": "0x2877",
+   "offset": 373,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 level select",
+   "qid": "0x2878",
+   "offset": 375,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 temperature source select",
+   "qid": "0x287A",
+   "offset": 368,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 1 Temperature",
+   "qid": "0x287B",
+   "offset": 376,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 2 Temperature",
+   "qid": "0x287C",
+   "offset": 377,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 55,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 3 Temperature",
+   "qid": "0x287D",
+   "offset": 378,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 4 Temperature",
+   "qid": "0x287E",
+   "offset": 379,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 5 Temperature",
+   "qid": "0x287F",
+   "offset": 380,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 6 Temperature",
+   "qid": "0x2880",
+   "offset": 381,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 7 Temperature",
+   "qid": "0x2881",
+   "offset": 382,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level add Temperature",
+   "qid": "0x2882",
+   "offset": 383,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 Fan Speed",
+   "qid": "0x2883",
+   "offset": 385,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 60,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 1 Fan Speed",
+   "qid": "0x2884",
+   "offset": 386,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 2 Fan Speed",
+   "qid": "0x2885",
+   "offset": 387,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 3 Fan Speed",
+   "qid": "0x2886",
+   "offset": 388,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 4 Fan Speed",
+   "qid": "0x2887",
+   "offset": 389,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 5 Fan Speed",
+   "qid": "0x2888",
+   "offset": 390,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 6 Fan Speed",
+   "qid": "0x2889",
+   "offset": 391,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 7 Fan Speed",
+   "qid": "0x288A",
+   "offset": 392,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level add Fan Speed",
+   "qid": "0x288B",
+   "offset": 393,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 Fan Speed (V)",
+   "qid": "0x288C",
+   "offset": 394,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 720,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 1 Fan Speed (V)",
+   "qid": "0x288D",
+   "offset": 396,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 2 Fan Speed (V)",
+   "qid": "0x288E",
+   "offset": 398,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 3 Fan Speed (V)",
+   "qid": "0x288F",
+   "offset": 400,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 4 Fan Speed (V)",
+   "qid": "0x2890",
+   "offset": 402,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 5 Fan Speed (V)",
+   "qid": "0x2891",
+   "offset": 404,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 6 Fan Speed (V)",
+   "qid": "0x2892",
+   "offset": 406,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level 7 Fan Speed (V)",
+   "qid": "0x2893",
+   "offset": 408,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 level add Fan Speed (V)",
+   "qid": "0x2894",
+   "offset": 410,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 3 critical temperature",
+   "qid": "0x2895",
+   "offset": 384,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 fan fail",
+   "qid": "0x2896",
+   "offset": 374,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 step up time",
+   "qid": "0x2897",
+   "offset": 412,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 step down time",
+   "qid": "0x2898",
+   "offset": 413,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 3 Group Fan ComboBox",
+   "qid": "0x116",
+   "offset": 414,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 Smart Fan Control",
+   "qid": "0x289B",
+   "offset": 415,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 fan type auto detect",
+   "qid": "0x289C",
+   "offset": 420,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 current fan control mode",
+   "qid": "0x289D",
+   "offset": 421,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 level select",
+   "qid": "0x289E",
+   "offset": 423,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 temperature source select",
+   "qid": "0x28A0",
+   "offset": 416,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 1 Temperature",
+   "qid": "0x28A1",
+   "offset": 424,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 2 Temperature",
+   "qid": "0x28A2",
+   "offset": 425,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 55,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 3 Temperature",
+   "qid": "0x28A3",
+   "offset": 426,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 4 Temperature",
+   "qid": "0x28A4",
+   "offset": 427,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 5 Temperature",
+   "qid": "0x28A5",
+   "offset": 428,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 6 Temperature",
+   "qid": "0x28A6",
+   "offset": 429,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 7 Temperature",
+   "qid": "0x28A7",
+   "offset": 430,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level add Temperature",
+   "qid": "0x28A8",
+   "offset": 431,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 Fan Speed",
+   "qid": "0x28A9",
+   "offset": 433,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 60,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 1 Fan Speed",
+   "qid": "0x28AA",
+   "offset": 434,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 2 Fan Speed",
+   "qid": "0x28AB",
+   "offset": 435,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 3 Fan Speed",
+   "qid": "0x28AC",
+   "offset": 436,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 4 Fan Speed",
+   "qid": "0x28AD",
+   "offset": 437,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 5 Fan Speed",
+   "qid": "0x28AE",
+   "offset": 438,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 6 Fan Speed",
+   "qid": "0x28AF",
+   "offset": 439,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 7 Fan Speed",
+   "qid": "0x28B0",
+   "offset": 440,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level add Fan Speed",
+   "qid": "0x28B1",
+   "offset": 441,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 Fan Speed (V)",
+   "qid": "0x28B2",
+   "offset": 442,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 720,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 1 Fan Speed (V)",
+   "qid": "0x28B3",
+   "offset": 444,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 2 Fan Speed (V)",
+   "qid": "0x28B4",
+   "offset": 446,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 3 Fan Speed (V)",
+   "qid": "0x28B5",
+   "offset": 448,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 4 Fan Speed (V)",
+   "qid": "0x28B6",
+   "offset": 450,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 5 Fan Speed (V)",
+   "qid": "0x28B7",
+   "offset": 452,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 6 Fan Speed (V)",
+   "qid": "0x28B8",
+   "offset": 454,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level 7 Fan Speed (V)",
+   "qid": "0x28B9",
+   "offset": 456,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 level add Fan Speed (V)",
+   "qid": "0x28BA",
+   "offset": 458,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "System Fan 4 critical temperature",
+   "qid": "0x28BB",
+   "offset": 432,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 fan fail",
+   "qid": "0x28BC",
+   "offset": 422,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 step up time",
+   "qid": "0x28BD",
+   "offset": 460,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 step down time",
+   "qid": "0x28BE",
+   "offset": 461,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "System Fan 4 Group Fan ComboBox",
+   "qid": "0x117",
+   "offset": 462,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan Smart Fan Control",
+   "qid": "0x28C1",
+   "offset": 631,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan fan type auto detect",
+   "qid": "0x28C2",
+   "offset": 636,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan current fan control mode",
+   "qid": "0x28C3",
+   "offset": 637,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "PWM Mode",
+     0
+    ],
+    [
+     "DC Mode",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan level select",
+   "qid": "0x28C4",
+   "offset": 639,
+   "bits": 8,
+   "min": 4,
+   "max": 7,
+   "step": 0,
+   "default": 4,
+   "options": [
+    [
+     "4",
+     4
+    ],
+    [
+     "5",
+     5
+    ],
+    [
+     "6",
+     6
+    ],
+    [
+     "7",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan temperature source select",
+   "qid": "0x28C6",
+   "offset": 632,
+   "bits": 32,
+   "min": 1,
+   "max": 4,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "CPU Core",
+     1
+    ],
+    [
+     "System",
+     2
+    ],
+    [
+     "MOS",
+     3
+    ],
+    [
+     "Chipset A",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 1 Temperature",
+   "qid": "0x28C7",
+   "offset": 640,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 40,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 2 Temperature",
+   "qid": "0x28C8",
+   "offset": 641,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 55,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 3 Temperature",
+   "qid": "0x28C9",
+   "offset": 642,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 4 Temperature",
+   "qid": "0x28CA",
+   "offset": 643,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 85,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 5 Temperature",
+   "qid": "0x28CB",
+   "offset": 644,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 6 Temperature",
+   "qid": "0x28CC",
+   "offset": 645,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 95,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 7 Temperature",
+   "qid": "0x28CD",
+   "offset": 646,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level add Temperature",
+   "qid": "0x28CE",
+   "offset": 647,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan Fan Speed",
+   "qid": "0x28CF",
+   "offset": 649,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 60,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 1 Fan Speed",
+   "qid": "0x28D0",
+   "offset": 650,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 50,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 2 Fan Speed",
+   "qid": "0x28D1",
+   "offset": 651,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 70,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 3 Fan Speed",
+   "qid": "0x28D2",
+   "offset": 652,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 90,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 4 Fan Speed",
+   "qid": "0x28D3",
+   "offset": 653,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 5 Fan Speed",
+   "qid": "0x28D4",
+   "offset": 654,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 6 Fan Speed",
+   "qid": "0x28D5",
+   "offset": 655,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 7 Fan Speed",
+   "qid": "0x28D6",
+   "offset": 656,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level add Fan Speed",
+   "qid": "0x28D7",
+   "offset": 657,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan Fan Speed (V)",
+   "qid": "0x28D8",
+   "offset": 658,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 720,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 1 Fan Speed (V)",
+   "qid": "0x28D9",
+   "offset": 660,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 600,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 2 Fan Speed (V)",
+   "qid": "0x28DA",
+   "offset": 662,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 840,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 3 Fan Speed (V)",
+   "qid": "0x28DB",
+   "offset": 664,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1080,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 4 Fan Speed (V)",
+   "qid": "0x28DC",
+   "offset": 666,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 5 Fan Speed (V)",
+   "qid": "0x28DD",
+   "offset": 668,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 6 Fan Speed (V)",
+   "qid": "0x28DE",
+   "offset": 670,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level 7 Fan Speed (V)",
+   "qid": "0x28DF",
+   "offset": 672,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 1200,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan level add Fan Speed (V)",
+   "qid": "0x28E0",
+   "offset": 674,
+   "bits": 16,
+   "min": 0,
+   "max": 1200,
+   "step": 12,
+   "default": 0,
+   "options": []
+  },
+  {
+   "kind": "Numeric",
+   "prompt": "EZ Conn Fan critical temperature",
+   "qid": "0x28E1",
+   "offset": 648,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 1,
+   "default": 100,
+   "options": []
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan fan fail",
+   "qid": "0x28E2",
+   "offset": 638,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan step up time",
+   "qid": "0x28E3",
+   "offset": 676,
+   "bits": 8,
+   "min": 1,
+   "max": 10,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ],
+    [
+     "1.0s",
+     10
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan step down time",
+   "qid": "0x28E4",
+   "offset": 677,
+   "bits": 8,
+   "min": 1,
+   "max": 7,
+   "step": 0,
+   "default": 1,
+   "options": [
+    [
+     "0.1s",
+     1
+    ],
+    [
+     "0.2s",
+     2
+    ],
+    [
+     "0.3s",
+     3
+    ],
+    [
+     "0.7s",
+     7
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "EZ Conn Fan Group Fan ComboBox",
+   "qid": "0x118",
+   "offset": 678,
+   "bits": 8,
+   "min": 0,
+   "max": 3,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "None Group",
+     0
+    ],
+    [
+     "Group 1",
+     1
+    ],
+    [
+     "Group 2",
+     2
+    ],
+    [
+     "Group 3",
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "Fan Fail Warning Notification",
+   "qid": "0x28E7",
+   "offset": 946,
+   "bits": 8,
+   "min": 0,
+   "max": 1,
+   "step": 0,
+   "default": 0,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Enabled",
+     1
+    ]
+   ]
+  },
+  {
+   "kind": "OneOf",
+   "prompt": "CPU temperature Warning Control",
+   "qid": "0x28E8",
+   "offset": 947,
+   "bits": 8,
+   "min": 0,
+   "max": 100,
+   "step": 0,
+   "default": null,
+   "options": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "85℃",
+     85
+    ],
+    [
+     "90℃",
+     90
+    ],
+    [
+     "95℃",
+     95
+    ],
+    [
+     "100℃",
+     100
+    ]
+   ]
+  }
+ ]
+}

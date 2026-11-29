@@ -1,5 +1,17 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Fantec.Bios/Fantec.Bios.csproj" />
+    <Project Path="src/Fantec.Cli/Fantec.Cli.csproj" />
+    <Project Path="src/Fantec.Client/Fantec.Client.csproj" />
     <Project Path="src/Fantec.Contracts/Fantec.Contracts.csproj" />
+    <Project Path="src/Fantec.Core/Fantec.Core.csproj" />
+    <Project Path="src/Fantec.Hardware.Transport/Fantec.Hardware.Transport.csproj" />
+    <Project Path="src/Fantec.Hardware/Fantec.Hardware.csproj" />
+    <Project Path="src/Fantec.Service/Fantec.Service.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fantec.Backend.Tests/Fantec.Backend.Tests.csproj" />
+    <Project Path="tests/Fantec.Bios.Tests/Fantec.Bios.Tests.csproj" />
+    <Project Path="tests/Fantec.Calibration.Tests/Fantec.Calibration.Tests.csproj" />
   </Folder>
 </Solution>

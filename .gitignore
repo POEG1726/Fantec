@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Logs
+*.log
+
+# Packages
+*.nupkg
+*.msix
+*.appx
+AppPackages/
+
+# Local
+.worktrees/
+*.log

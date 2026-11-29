@@ -39,9 +39,11 @@ public sealed partial class CalibrationPanel : UserControl
             await _session.RunAsync(() => _session.Client.StartCalibrationAsync(ids));
         };
         _cancel.Click += async (_, _) => await _session.RunAsync(() => _session.Client.CancelCalibrationAsync());
-        Loaded += (_, _) => { _session.SnapshotChanged += Update; _session.DocumentChanged += Build; Build(); };
-        Unloaded += (_, _) => { _session.SnapshotChanged -= Update; _session.DocumentChanged -= Build; };
+        Loaded += (_, _) => { Unsubscribe(); _session.SnapshotChanged += Update; _session.DocumentChanged += Build; Build(); };
+        Unloaded += (_, _) => { if (!IsLoaded) Unsubscribe(); };     // a dialog reparents its content, so Unloaded can follow Loaded
     }
+
+    private void Unsubscribe() { _session.SnapshotChanged -= Update; _session.DocumentChanged -= Build; }
 
     private void Build()
     {

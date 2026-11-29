@@ -34,9 +34,11 @@ public sealed partial class PairingPanel : UserControl
         _start.Click += async (_, _) => await _session.RunAsync(() =>
             _session.Client.StartPairingAsync(_session.Document.Fans.Select(f => f.Id).ToList()));
         _cancel.Click += async (_, _) => await _session.RunAsync(() => _session.Client.CancelPairingAsync());
-        Loaded += (_, _) => { _session.SnapshotChanged += Update; _session.DocumentChanged += Build; Build(); };
-        Unloaded += (_, _) => { _session.SnapshotChanged -= Update; _session.DocumentChanged -= Build; };
+        Loaded += (_, _) => { Unsubscribe(); _session.SnapshotChanged += Update; _session.DocumentChanged += Build; Build(); };
+        Unloaded += (_, _) => { if (!IsLoaded) Unsubscribe(); };     // a dialog reparents its content, so Unloaded can follow Loaded
     }
+
+    private void Unsubscribe() { _session.SnapshotChanged -= Update; _session.DocumentChanged -= Build; }
 
     private void Build()
     {

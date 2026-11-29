@@ -7,29 +7,51 @@ namespace Fantec.Bios;
 public static class HwmSetupData
 {
     public const string TargetId = "msi-7e92-1a33";
+    public const string TargetId5A12 = "msi-7e92-5a12";
     public const string Board = "MS-7E92";
     public const string FirmwareVersion = "E7E92AMSI.1A33";
     public const string VariableName = "HwmSetupData";
     public const string VariableGuid = "B4B6D1E7-039D-4CEF-8742-BA34DA443ECE";
     public const int Size = 0x3B4;
     private const int PointsPerHeader = 4;
+    private const string BoardProduct = "MPG B850M EDGE TI MAX WIFI (MS-7E92)";
+    private const string ModelName = "MSI " + BoardProduct;
+    private const string BiosVersion1A33 = "1.A33";
+    private const string BiosVersion5A12 = "5.A12";
+    private const string BoardVersion5A12 = "5.0";
+    private const string WriteUnavailableReason =
+        "Fantec exports an offline patch. Firmware writes are unavailable through the service.";
 
     private static readonly HeaderSchema[] Headers = ReadSchema();
+    private static readonly IReadOnlyList<BiosHeader> PublicHeaders =
+        Array.AsReadOnly(Headers.Select(header => header.Public).ToArray());
     private static readonly IReadOnlyList<BiosTarget> Targets = Array.AsReadOnly(
         new[]
         {
-            new BiosTarget(TargetId, "MSI MPG B850M EDGE TI MAX WIFI (MS-7E92)", "1.A33",
-                Array.AsReadOnly(Headers.Select(header => header.Public).ToArray()), false,
-                "Fantec exports an offline patch. Firmware writes are unavailable through the service.")
+            new BiosTarget(TargetId, ModelName, BiosVersion1A33, PublicHeaders, false, WriteUnavailableReason),
+            new BiosTarget(TargetId5A12, ModelName, BiosVersion5A12, PublicHeaders, false, WriteUnavailableReason)
+                { BoardVersion = BoardVersion5A12 }
         });
 
     public static IReadOnlyList<BiosTarget> GetTargets() => Targets;
 
+    public static string? IdentifyFirmwareTarget(string? board, string? boardVersion, string? biosVersion)
+    {
+        if (board is not (Board or BoardProduct))
+            return null;
+        return biosVersion switch
+        {
+            BiosVersion1A33 => TargetId,
+            BiosVersion5A12 when boardVersion == BoardVersion5A12 => TargetId5A12,
+            _ => null
+        };
+    }
+
     public static BiosPlan Plan(string targetId, Document document, IReadOnlyList<BiosAssignment> assignments,
         string? baseImageBase64, IReadOnlyList<SensorReading>? sensors = null)
     {
-        if (!string.Equals(targetId, TargetId, StringComparison.OrdinalIgnoreCase))
-            throw new FantecException(ErrorCode.NotFound, $"Unknown BIOS target '{targetId}'.");
+        var target = Targets.FirstOrDefault(candidate => string.Equals(targetId, candidate.Id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new FantecException(ErrorCode.NotFound, $"Unknown BIOS target '{targetId}'.");
 
         byte[]? baseImage = null;
         if (baseImageBase64 is not null)
@@ -76,7 +98,7 @@ public static class HwmSetupData
             }
         }
 
-        return new BiosPlan(TargetId, plans, patched is null ? null : Convert.ToBase64String(patched));
+        return new BiosPlan(target.Id, plans, patched is null ? null : Convert.ToBase64String(patched));
     }
 
     private static BiosHeaderPlan PlanHeader(HeaderSchema header, Document document, Fan fan, string sourceName,
@@ -187,14 +209,13 @@ public static class HwmSetupData
 
     private static HeaderSchema[] ReadSchema()
     {
-        using var stream = typeof(HwmSetupData).Assembly.GetManifestResourceStream("Fantec.Bios.HwmSetupData.json") ??
-            throw new InvalidOperationException("The HwmSetupData schema is missing.");
-        using var json = JsonDocument.Parse(stream);
+        using var json = ReadSchemaResource("Fantec.Bios.HwmSetupData.json");
+        using var shared = ReadSchemaResource("Fantec.Bios.HwmSetupData.5A12.json");
         var root = json.RootElement;
-        if (root.GetProperty("board").GetString() != Board || root.GetProperty("bios").GetString() != FirmwareVersion ||
-            root.GetProperty("varName").GetString() != VariableName ||
-            root.GetProperty("varGuid").GetString() != VariableGuid || root.GetProperty("varSize").GetInt32() != Size)
-            throw new InvalidOperationException("Unexpected HwmSetupData schema identity.");
+        ValidateSchemaIdentity(root, FirmwareVersion);
+        ValidateSchemaIdentity(shared.RootElement, "E7E92AMSI.5A12");
+        if (shared.RootElement.GetProperty("sameFieldsAs").GetString() != "msi-7e92-1a33-hwmsetupdata.json")
+            throw new InvalidOperationException("The 5.A12 metadata must refer to the shared HwmSetupData field table.");
 
         var fields = root.GetProperty("fields").EnumerateArray().Select(f =>
         {
@@ -228,6 +249,21 @@ public static class HwmSetupData
                 Get("Smart Fan Control"), source, Get("current fan control mode"), Get("level select"),
                 Get("critical temperature"), Levels("Temperature"), Levels("Fan Speed"), Levels("Fan Speed (V)"));
         }).ToArray();
+    }
+
+    private static JsonDocument ReadSchemaResource(string name)
+    {
+        using var stream = typeof(HwmSetupData).Assembly.GetManifestResourceStream(name) ??
+            throw new InvalidOperationException($"The HwmSetupData schema resource '{name}' is missing.");
+        return JsonDocument.Parse(stream);
+    }
+
+    private static void ValidateSchemaIdentity(JsonElement root, string firmwareVersion)
+    {
+        if (root.GetProperty("board").GetString() != Board || root.GetProperty("bios").GetString() != firmwareVersion ||
+            root.GetProperty("varName").GetString() != VariableName ||
+            root.GetProperty("varGuid").GetString() != VariableGuid || root.GetProperty("varSize").GetInt32() != Size)
+            throw new InvalidOperationException($"Unexpected HwmSetupData schema identity for {firmwareVersion}.");
     }
 
     private static void WriteField(Span<byte> data, int offset, int size, long value)

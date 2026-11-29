@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Fantec.Contracts;
 
 // Live values pushed once per second.
@@ -85,7 +87,14 @@ public sealed record History(DateTimeOffset Start, double IntervalSeconds, IRead
 // BIOS export
 
 public sealed record BiosHeader(string Id, string Name, IReadOnlyList<string> Sources);
-public sealed record BiosTarget(string Id, string Board, string BiosVersion, IReadOnlyList<BiosHeader> Headers, bool WriteAvailable, string? WriteUnavailableReason);
+public sealed record BiosTarget(string Id, string Board, string BiosVersion, IReadOnlyList<BiosHeader> Headers, bool WriteAvailable, string? WriteUnavailableReason)
+{
+    public string? BoardVersion { get; init; }
+
+    [JsonIgnore]
+    public string DisplayName => $"{Board}, BIOS {BiosVersion}" +
+        (BoardVersion is { Length: > 0 } version ? $" (board version {version})" : "");
+}
 public sealed record BiosAssignment(string HeaderId, string FanId, string Source);
 public sealed record BiosFieldChange(int Offset, int Size, string Name, long? OldValue, long NewValue);
 

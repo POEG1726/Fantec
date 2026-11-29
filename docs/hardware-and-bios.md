@@ -14,9 +14,11 @@ The Pump role imposes the configured minimum duty when Fantec controls the outpu
 
 Hardware storage sensors update at the configured interval. The host excludes USB and UASP storage from periodic reads when `ExcludeUsbStorage` is enabled, and skips periodic storage reads when the Storage source group is disabled. LibreHardwareMonitor still discovers storage devices to classify them.
 
-## MS-7E92 BIOS 1.A33
+## MS-7E92 BIOS 1.A33 and 5.A12
 
-The exporter works from the [offline HwmSetupData field inventory](research/msi-7e92-1a33-hwmsetupdata.json). Provide the 948-byte variable buffer as Base64 to receive a patched copy and per-field diff. The preview can run without a buffer using the field inventory defaults.
+The exporter supports BIOS 1.A33 and BIOS 5.A12 on board version 5.0. The offline comparison found the same 293 fields, defaults, options, and level-select conditions across all eight headers, so both targets share one field table. The 5.A12 investigation did not compare the Setup callbacks instruction by instruction. Neither BIOS was exercised on a board. [1.A33 HwmSetupData field inventory](research/msi-7e92-1a33-hwmsetupdata.json), [5.A12 comparison](research/msi-7e92-5a12-hwmsetupdata.json)
+
+Provide the 948-byte variable buffer as Base64 to receive a patched copy and per-field diff. The preview can run without a buffer using the field inventory defaults.
 
 A plan can change Smart Fan Control, the BIOS source, and the first four temperature and duty points of each assigned header. In DC mode it updates the corresponding first four voltage fields. The setup firmware rounds in increments of 12 units of 1/100 V and corresponds one integer duty percent to 0.12 V. Encoding `voltage = duty × 12` matches that relationship, including both endpoints. Mode, level select, critical temperature, step times, and all inactive points retain their original bytes. A base buffer whose active level count differs from four is refused for that header.
 
@@ -26,4 +28,4 @@ A dynamic program treats each possible temperature and duty pair as a node. At e
 
 The request includes the fan's absolute or proportional offset and duty clamps. A pump role also applies `PumpMinimumDuty` as a floor. The supported sources are CPU Core, System, MOS and Chipset A. All temperature-dependent inputs of a mixed curve must use the same supported source. Flat inputs contribute constants.
 
-The compile-only Win32 firmware store requires the hardware flag, the exact supported board and full BIOS identity, and the correct variable length. It validates the allowed byte ranges and values, saves and verifies the original buffer plus its attributes, requests explicit confirmation, and compares the payload with a read-back. The backup starts with the original attributes as a little-endian 32-bit value followed by the raw buffer. A read-back mismatch reports the failure and leaves the verified backup available. The service, CLI, and MCP expose offline export only.
+The compile-only Win32 firmware store requires the hardware flag, the exact supported board and SMBIOS BIOS identity, and the correct variable length. It accepts SMBIOS BIOS version `1.A33` for MS-7E92 and `5.A12` for MS-7E92 board version `5.0`. It validates the allowed byte ranges and values, saves and verifies the original buffer plus its attributes, requests explicit confirmation, and compares the payload with a read-back. The backup starts with the original attributes as a little-endian 32-bit value followed by the raw buffer. A read-back mismatch reports the failure and leaves the verified backup available. The service, CLI, and MCP expose offline export only.

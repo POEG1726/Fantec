@@ -15,14 +15,26 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
     };
 
     [Fact]
-    public void ExposesOneOfflineTargetAndEightHeaders()
+    public void ExposesTwoOfflineTargetsWithExactTitlesAndEightSharedHeaders()
     {
-        var target = Assert.Single(HwmSetupData.GetTargets());
-        Assert.Equal("1.A33", target.BiosVersion);
-        Assert.False(target.WriteAvailable);
-        Assert.Equal(8, target.Headers.Count);
-        Assert.All(target.Headers, header => Assert.Equal(["CPU Core", "System", "MOS", "Chipset A"], header.Sources));
-        var plan = HwmSetupData.Plan(target.Id, DocumentWith(Linear), [new(target.Headers[0].Id, "fan", "CPU Core")], null);
+        var targets = HwmSetupData.GetTargets();
+        Assert.Equal(
+            ["MSI MPG B850M EDGE TI MAX WIFI (MS-7E92), BIOS 1.A33",
+             "MSI MPG B850M EDGE TI MAX WIFI (MS-7E92), BIOS 5.A12 (board version 5.0)"],
+            targets.Select(target => target.DisplayName));
+        Assert.Equal(["msi-7e92-1a33", "msi-7e92-5a12"], targets.Select(target => target.Id));
+        Assert.Equal(["1.A33", "5.A12"], targets.Select(target => target.BiosVersion));
+        Assert.Null(targets[0].BoardVersion);
+        Assert.Equal("5.0", targets[1].BoardVersion);
+        Assert.All(targets, target => Assert.False(target.WriteAvailable));
+        Assert.Same(targets[0].Headers, targets[1].Headers);
+        Assert.Equal(8, targets[0].Headers.Count);
+        Assert.All(targets[0].Headers, header => Assert.Equal(["CPU Core", "System", "MOS", "Chipset A"], header.Sources));
+        var json = FantecJsonContext.Element(targets);
+        Assert.False(json[0].TryGetProperty("boardVersion", out _));
+        Assert.Equal("5.0", json[1].GetProperty("boardVersion").GetString());
+        Assert.False(json[1].TryGetProperty("displayName", out _));
+        var plan = HwmSetupData.Plan(targets[0].Id, DocumentWith(Linear), [CpuAssignment()], null);
         Assert.Null(plan.PatchedBase64);
         var header = Assert.Single(plan.Headers);
         Assert.Null(header.Refusal);
@@ -30,6 +42,46 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.InRange(header.MaxError, 0, 0.01);
         Assert.All(header.Changes, change => Assert.Null(change.OldValue));
     }
+
+    [Fact]
+    public void GeneratesIdenticalPlansForBothTargetsExceptForTargetId()
+    {
+        var original = Base(mode: 0);
+        original[85] = 1; // PUMP Fan 1 DC mode
+        original[87] = 4; // PUMP Fan 1 active points
+        original[96] = 100; // PUMP Fan 1 critical temperature
+        var data = Convert.ToBase64String(original);
+        BiosAssignment[] assignments = [CpuAssignment(), new("pump-fan-1", "fan", "CPU Core")];
+        var doc = DocumentWith(Linear);
+        var first = HwmSetupData.Plan(HwmSetupData.TargetId, doc, assignments, data);
+        var second = HwmSetupData.Plan("MSI-7E92-5A12", doc, assignments, data);
+        Assert.Equal(HwmSetupData.TargetId, first.TargetId);
+        Assert.Equal(HwmSetupData.TargetId5A12, second.TargetId);
+        Assert.All(second.Headers, header => Assert.Null(header.Refusal));
+        Assert.Equal(FantecJsonContext.Element(first).GetRawText(),
+            FantecJsonContext.Element(second with { TargetId = first.TargetId }).GetRawText());
+    }
+
+    [Fact]
+    public void RefusesAnUnlistedBiosExportVersion()
+    {
+        var error = Assert.Throws<FantecException>(() =>
+            HwmSetupData.Plan("msi-7e92-5a13", DocumentWith(Linear), [CpuAssignment()], null));
+        Assert.Equal(ErrorCode.NotFound, error.Code);
+    }
+
+    [Theory]
+    [InlineData("MS-7E92", "1.0", "1.A33", HwmSetupData.TargetId)]
+    [InlineData("MPG B850M EDGE TI MAX WIFI (MS-7E92)", "5.0", "5.A12", HwmSetupData.TargetId5A12)]
+    [InlineData("MS-7E92", "5.0", "5.A12", HwmSetupData.TargetId5A12)]
+    [InlineData("MS-7E92", null, "5.A12", null)]
+    [InlineData("MS-7E92", "1.0", "5.A12", null)]
+    [InlineData("MS-7E92", "5.0", "5.A13", null)]
+    [InlineData("MS-7E92", "5.0", "5.A12A", null)]
+    [InlineData("MS-7E92", "1.0", "E7E92AMSI.1A33", null)]
+    [InlineData("MS-7E93", "5.0", "5.A12", null)]
+    public void RequiresAnExactSupportedSmbiosIdentity(string board, string? version, string bios, string? targetId) =>
+        Assert.Equal(targetId, HwmSetupData.IdentifyFirmwareTarget(board, version, bios));
 
     [Theory]
     [InlineData(0, 11, 20, 29, 37)]
@@ -51,7 +103,7 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
             original[smart + 6] = (byte)mode;
             original[smart + 8] = 4;
             original[temp + 8] = (byte)random.Next(80, 101);
-            var target = Assert.Single(HwmSetupData.GetTargets());
+            var target = HwmSetupData.GetTargets()[iteration % 2];
             var value = random.NextDouble() * 100;
             var curve = new FlatCurve { Id = "curve", Name = "Flat", Value = value };
             var plan = HwmSetupData.Plan(target.Id, DocumentWith(curve),

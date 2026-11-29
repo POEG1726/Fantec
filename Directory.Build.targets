@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <!-- Map the more specific roots before their containing user profile. -->
+    <PathMap Condition="'$(NuGetPackageRoot)' != ''">$(NuGetPackageRoot)=/_/nuget/</PathMap>
+    <PathMap Condition="'$(PathMap)' != ''">$(PathMap),</PathMap>
+    <PathMap>$(PathMap)$(MSBuildThisFileDirectory)=/_/repo/</PathMap>
+    <PathMap Condition="'$(UserProfile)' != ''">$(PathMap),$(UserProfile)=/_/profile/</PathMap>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' == 'true' and $(RuntimeIdentifier.StartsWith('win-'))">
+    <LinkerArg Include="/Brepro" />
+    <LinkerArg Include="/PDBALTPATH:$(AssemblyName).pdb" />
+  </ItemGroup>
+</Project>

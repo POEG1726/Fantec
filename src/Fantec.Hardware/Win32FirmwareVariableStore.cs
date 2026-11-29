@@ -43,10 +43,10 @@ public sealed class Win32FirmwareVariableStore : IFirmwareVariableStore
     {
         using var key = Registry.LocalMachine.OpenSubKey(FirmwareIdentityKey, writable: false);
         var board = key?.GetValue("BaseBoardProduct") as string;
+        var boardVersion = key?.GetValue("BaseBoardVersion") as string;
         var bios = key?.GetValue("BIOSVersion") as string;
-        if (board is not (HwmSetupData.Board or "MPG B850M EDGE TI MAX WIFI (MS-7E92)") ||
-            !string.Equals(bios, HwmSetupData.FirmwareVersion, StringComparison.Ordinal))
-            throw new InvalidOperationException("The running board and full firmware version must match MS-7E92 E7E92AMSI.1A33.");
+        if (HwmSetupData.IdentifyFirmwareTarget(board, boardVersion, bios) is null)
+            throw new InvalidOperationException("The running board must match MS-7E92 with SMBIOS BIOS 1.A33 or BIOS 5.A12 on board version 5.0.");
     }
 
     private static FirmwareVariable ReadVariable()

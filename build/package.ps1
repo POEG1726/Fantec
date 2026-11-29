@@ -119,18 +119,30 @@ function Copy-RuntimeNotices([string]$Project) {
     }
 }
 
+function Assert-NoLocalPaths([System.IO.FileInfo[]]$Files, [string]$Root) {
+    if (-not ('Fantec.Build.PackagePathScanner' -as [type])) {
+        Add-Type -Path (Join-Path $PSScriptRoot 'PackagePathScanner.cs')
+    }
+    $userProfile = [Environment]::GetFolderPath('UserProfile')
+    if (!$userProfile) { throw 'Cannot determine the current user profile for the package path scan.' }
+    $protectedRoots = @($repoRoot, $userProfile.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar))
+    foreach ($file in $Files) {
+        $encoding = [Fantec.Build.PackagePathScanner]::FindEncoding($file.FullName, $protectedRoots)
+        if ($encoding) {
+            $relative = $file.FullName.Substring($Root.Length + 1)
+            throw "Local build path found in '$relative' ($encoding)."
+        }
+    }
+}
+
 function Invoke-Publish([string]$Project, [string[]]$Properties = @()) {
     $name = "Fantec.$Project"
     $projectFile = Join-Path $repoRoot "src\$name\$name.csproj"
     $output = Join-Path $scratch $Project
     $publishArgs = @(
         'publish', $projectFile, '--configuration', 'Release', '--runtime', 'win-x64',
-        '--self-contained', 'true', '--output', $output, "-p:Version=$Version"
+        '--self-contained', 'true', '--output', $output, "-p:Version=$Version", '-p:NuGetAudit=false'
     ) + $Properties
-    if (Test-Path -LiteralPath $localFeed -PathType Container) {
-        # The ignored feed and global package cache are useful on an offline build machine.
-        $publishArgs += @('--source', $localFeed)
-    }
 
     Write-Host "Publishing $name"
     & $dotnet @publishArgs
@@ -150,7 +162,6 @@ $versionQuad = ($versionParts + '0') -join '.'
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
 $artifacts = Join-Path $repoRoot 'artifacts'
 $packageRoot = Join-Path $artifacts 'package'
-$localFeed = Join-Path $artifacts 'nuget-feed'
 $target = Join-Path $packageRoot 'Fantec'
 $scratch = Join-Path $packageRoot ('.publish-' + [guid]::NewGuid().ToString('N'))
 $staging = Join-Path $scratch 'Fantec'
@@ -215,6 +226,10 @@ try {
         ($stagedDirectory.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
         throw "Invalid package staging directory '$($stagedDirectory.FullName)'."
     }
+    $stagedFiles = @(Get-ChildItem -LiteralPath $stagedDirectory.FullName -File -Recurse -Force)
+    Assert-NoLocalPaths -Files $stagedFiles -Root $staging
+    Write-Host "Checked $($stagedFiles.Count) package files for local paths"
+    [Fantec.Build.PackagePathScanner]::UseBareAppHostPdbName((Join-Path $staging 'Hardware\Fantec.Hardware.exe'))
     Remove-PackageDirectory $target
     Move-Item -LiteralPath $stagedDirectory.FullName -Destination $target
 
@@ -224,9 +239,11 @@ try {
     Move-Item -LiteralPath $zipTemp -Destination $zipPath -Force
     $outputs = @($zipPath)
     if ($makeNsisPath) {
+        Assert-NoLocalPaths -Files (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'installer-helper.ps1')) -Root $PSScriptRoot
         & $makeNsisPath '/V3' "/DVERSION=$Version" "/DVERSION_QUAD=$versionQuad" $installerScript
         if ($LASTEXITCODE -ne 0) { throw "MakeNSIS failed with exit code $LASTEXITCODE." }
         if (!(Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw "MakeNSIS did not create '$setupPath'." }
+        Assert-NoLocalPaths -Files (Get-Item -LiteralPath $setupPath) -Root $artifacts
         $outputs += $setupPath
     }
 
@@ -235,7 +252,8 @@ try {
         "$hash  $([System.IO.Path]::GetFileName($outputPath))"
         Write-Host "Created $outputPath"
     }
-    [System.IO.File]::WriteAllLines((Join-Path $artifacts 'SHA256SUMS.txt'), [string[]]$checksums, [System.Text.UTF8Encoding]::new($false))
+    $manifest = ($checksums -join "`n") + "`n"
+    [System.IO.File]::WriteAllText((Join-Path $artifacts 'SHA256SUMS.txt'), $manifest, [System.Text.UTF8Encoding]::new($false))
 }
 finally {
     $env:Path = $originalPath

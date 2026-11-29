@@ -127,7 +127,7 @@ internal static class HumanOutput
         StringBuilder text = new();
         foreach (var target in targets)
         {
-            text.AppendLine($"{target.Board}  BIOS {target.BiosVersion}  ({target.Id})");
+            text.AppendLine($"{target.DisplayName}  ({target.Id})");
             if (!target.WriteAvailable) text.AppendLine($"  Write unavailable  {target.WriteUnavailableReason}");
             foreach (var header in target.Headers)
                 text.AppendLine($"  {header.Name,-14} {header.Id,-12} {string.Join(", ", header.Sources)}");

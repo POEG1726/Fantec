@@ -77,7 +77,7 @@ public static class SetupDialog
     private static UIElement Identify(Session session)
     {
         var stack = new StackPanel { Spacing = 6 };
-        stack.Children.Add(FormRow.Note("Press Spin to run a fan at full speed for 5 seconds, then give it a name and a role. The role protects pumps and the CPU cooler."));
+        stack.Children.Add(FormRow.Note("Press Spin to run a fan at full speed for 5 seconds, then give it a name and a role. A water pump never runs below its minimum, so choose Case fan when a normal fan is on the pump header."));
         var list = new StackPanel { Spacing = 6 };
         foreach (var fan in session.Document.Fans.OrderBy(f => f.SpeedSensorId is null).ThenBy(f => f.Order))
         {
@@ -92,7 +92,7 @@ public static class SetupDialog
                 if (session.Fan(id) is { } f && name.Text.Trim() is var text && text != f.Name)
                     _ = session.EditAsync(c => c.UpsertFanAsync(f with { Name = text }));
             };
-            var role = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Case", "CPU cooler", "Pump", "GPU" }, SelectedIndex = (int)fan.Role };
+            var role = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Case fan", "CPU cooler fan", "Water pump", "GPU fan" }, SelectedIndex = (int)fan.Role };
             role.SelectionChanged += (_, _) =>
             {
                 if (session.Fan(id) is { } f && (int)f.Role != role.SelectedIndex)

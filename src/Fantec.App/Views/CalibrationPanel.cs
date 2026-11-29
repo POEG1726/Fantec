@@ -16,7 +16,7 @@ public sealed partial class CalibrationPanel : UserControl
     private readonly CheckBox _all = new() { Content = "Select all", FontSize = 13 };
     private readonly Button _start = new() { Content = "Start calibration", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
     private readonly Button _cancel = new() { Content = "Stop and restore", Visibility = Visibility.Collapsed };
-    private readonly Dictionary<string, (CheckBox Box, TextBlock State, ProgressBar Bar)> _rows = [];
+    private readonly Dictionary<string, (CheckBox Box, TextBlock State, ProgressBar Bar, HyperlinkButton NotPump)> _rows = [];
 
     public CalibrationPanel(Session session)
     {
@@ -50,7 +50,12 @@ public sealed partial class CalibrationPanel : UserControl
         {
             if (!_rows.TryGetValue(fan.Id, out var row))
             {
-                row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 });
+                row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 }, new HyperlinkButton { Content = "It is a fan", FontSize = 12, Padding = new(4, 2, 4, 2), HorizontalAlignment = HorizontalAlignment.Right });
+                var fanId = fan.Id;
+                row.NotPump.Click += async (_, _) =>
+                {
+                    if (_session.Fan(fanId) is { } f) await _session.EditAsync(c => c.UpsertFanAsync(f with { Role = FanRole.Case, Calibration = null, StartDuty = 0, StopDuty = 0 }));
+                };
                 row.Box.Click += (_, _) => UpdateStart();
                 var grid = new Grid { ColumnSpacing = 10 };
                 grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -60,9 +65,11 @@ public sealed partial class CalibrationPanel : UserControl
                 row.Bar.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(row.State, 1);
                 Grid.SetColumn(row.Bar, 2);
+                Grid.SetColumn(row.NotPump, 2);
                 grid.Children.Add(row.Box);
                 grid.Children.Add(row.State);
                 grid.Children.Add(row.Bar);
+                grid.Children.Add(row.NotPump);
                 _list.Children.Add(grid);
                 _rows[fan.Id] = row;
             }
@@ -83,6 +90,8 @@ public sealed partial class CalibrationPanel : UserControl
             var p = progress.Fans.FirstOrDefault(f => f.FanId == id);
             row.Bar.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
             row.Bar.Value = p?.Percent ?? 0;
+            row.NotPump.Visibility = fan?.Role == FanRole.Pump && !progress.Running ? Visibility.Visible : Visibility.Collapsed;
+            if (row.NotPump.Visibility == Visibility.Visible) row.Bar.Visibility = Visibility.Collapsed;
             row.State.Text = p switch
             {
                 { Phase: CalibrationPhase.Failed } => p.Error ?? "Failed",
@@ -90,6 +99,7 @@ public sealed partial class CalibrationPanel : UserControl
                 { Phase: CalibrationPhase.Cancelled } => "Cancelled",
                 { Phase: CalibrationPhase.Queued } => "Waiting",
                 not null => $"{p.Phase}: {p.Duty:0} %, {p.Rpm?.ToString("0") ?? "–"} RPM",
+                _ when fan is { Role: FanRole.Pump, Calibration: null, SpeedSensorId: not null } => $"Water pump, {_session.Document.Settings.PumpMinimumDuty:0} % minimum",
                 _ when fan?.SpeedSensorId is null => "Pair it first",
                 _ => Result(fan),
             };

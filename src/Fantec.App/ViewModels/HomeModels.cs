@@ -103,7 +103,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
         Offset = fan.Offset == 0 ? "0" : $"{fan.Offset:+0.#;−0.#}{(fan.OffsetMode == OffsetMode.Proportional ? " % rel" : " %")}";
         StepUp = $"{fan.StepUp:0.#} %/s";
         StepDown = $"{fan.StepDown:0.#} %/s";
-        Minimum = $"{fan.MinDuty:0.#} %";
+        Minimum = $"{(fan.Role == FanRole.Pump ? Math.Max(fan.MinDuty, session.Document.Settings.PumpMinimumDuty) : fan.MinDuty):0.#} %";
         _loading = false;
     }
 

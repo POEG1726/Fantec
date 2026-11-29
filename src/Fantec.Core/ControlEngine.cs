@@ -575,7 +575,7 @@ public sealed class ControlEngine
         {
             if (readings.GetValueOrDefault(rule.SensorId)?.Value is not { } temperature) continue;
             if (temperature >= rule.Temperature && critical.Add(rule))
-                Log(EventLevel.Warning, $"Critical temperature reached ({temperature:F1} Ã‚Â°C).", rule.SensorId);
+                Log(EventLevel.Warning, $"Critical temperature reached ({temperature:F1}°C).", rule.SensorId);
             else if (temperature <= rule.Temperature - 5 && critical.Remove(rule))
                 Log(EventLevel.Info, "Critical temperature override cleared.", rule.SensorId);
         }

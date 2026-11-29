@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using Fantec.Contracts;
 using Fantec.Core;
 using Fantec.Hardware.Transport;
@@ -37,7 +36,7 @@ internal sealed class LhmBackend : IDisposable
         _polling = new LhmPolling(clock, polling);
         _retainIds = retainIds.ToHashSet(StringComparer.Ordinal);
         try { _journal = new NctFanJournal(dataDirectory, WindowsBootIdentity.Get()); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or EntryPointNotFoundException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or EntryPointNotFoundException)
         {
             WarnOnce("nct-journal", $"Nuvoton fan controls are read-only because restore persistence is unavailable. {exception.Message}");
         }
@@ -125,13 +124,14 @@ internal sealed class LhmBackend : IDisposable
                     sensor.Name, Group(sensor.Hardware))).ToArray(),
                 sensors.Where(sensor => sensor.SensorType == SensorType.Fan).Select(sensor => new FanSpeedLabel(
                     Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Index, sensor.Name)).ToArray());
-            var storage = SensorNames.FormatStorageNames(sensors.Where(sensor =>
+            var liveSensors = sensors.Where(sensor => sensor.SensorType == SensorType.Fan ||
+                    sensor.SensorType == SensorType.Temperature && !SensorNames.IsTemperatureMetadata(sensor.Name,
+                        sensor.Hardware is StorageDevice disk && disk.Storage.BusType == StorageBusType.Nvme)).ToArray();
+            var storage = SensorNames.FormatStorageNames(liveSensors.Where(sensor =>
                     sensor.SensorType == SensorType.Temperature && sensor.Hardware is StorageDevice)
                 .Select(sensor => new StorageTemperatureSensor(Id(sensor), sensor.Hardware.Identifier.ToString(),
                     sensor.Hardware.Name, sensor.Name)));
-            var readings = sensors.Where(sensor => sensor.SensorType == SensorType.Fan ||
-                    sensor.SensorType == SensorType.Temperature && !SensorNames.IsTemperatureMetadata(sensor.Name,
-                        sensor.Hardware is StorageDevice disk && disk.Storage.BusType == StorageBusType.Nvme))
+            var readings = liveSensors
                 .Select(sensor => new SensorReading
                 {
                     Id = Id(sensor),

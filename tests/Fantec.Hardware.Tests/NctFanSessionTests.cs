@@ -5,6 +5,8 @@ namespace Fantec.Hardware.Tests;
 
 public sealed class NctFanSessionTests : IDisposable
 {
+    private const string FirstBoot = "11111111111111111111111111111111";
+    private const string NextBoot = "22222222222222222222222222222222";
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("fantec-nct-");
     private readonly TestClock _clock = new();
 
@@ -64,7 +66,7 @@ public sealed class NctFanSessionTests : IDisposable
         var previous = FakeChip.Create(_clock, 128, 90);
         Session(previous, Journal()).Set(80, previous.Observed);
         var afterReboot = FakeChip.Create(_clock, 0, 22);
-        var journal = Journal("boot-two");
+        var journal = Journal(NextBoot);
         var session = Session(afterReboot, journal);
         session.Restore();
         Assert.Empty(afterReboot.Restores);
@@ -75,6 +77,47 @@ public sealed class NctFanSessionTests : IDisposable
         session.Restore();
         Assert.Equal(new NctFanOriginal(0, 22, true), afterReboot.Live);
         Assert.Equal(1, afterReboot.Captures);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("""{"Version":2,"Boot":"11111111111111111111111111111111","Entries":[]}""")]
+    [InlineData("""{"Version":1,"Boot":"unknown","Entries":[]}""")]
+    [InlineData("""{"Version":1,"Boot":"11111111111111111111111111111111","Entries":[{"Chip":"chip","Index":0,"FanId":"fan","Original":{"Mode":0,"RestoreRequired":true}}]}""")]
+    [InlineData("""{"Version":1,"Boot":"11111111111111111111111111111111","Entries":[{"Chip":"chip","Index":16,"FanId":"fan","Original":{"Mode":0,"Command":0,"RestoreRequired":true}}]}""")]
+    public void DamagedJournalIsPreservedAndBlocksControlUntilNextBoot(string contents)
+    {
+        File.WriteAllText(JournalPath, contents);
+
+        var failure = Assert.Throws<InvalidDataException>(() => Journal());
+        Assert.Contains("Reboot to resume control", failure.Message);
+        var backup = Assert.Single(_directory.GetFiles());
+        Assert.Contains(FirstBoot, backup.Name);
+        Assert.Equal(contents, File.ReadAllText(backup.FullName));
+        Assert.False(File.Exists(JournalPath));
+
+        var restart = Assert.Throws<InvalidDataException>(() => Journal());
+        Assert.Contains(backup.Name, restart.Message);
+        Assert.Single(_directory.GetFiles());
+
+        Assert.Empty(Journal(NextBoot).Pending);
+        Assert.Equal(contents, File.ReadAllText(backup.FullName));
+    }
+
+    [Theory]
+    [InlineData(FirstBoot)]
+    [InlineData(NextBoot)]
+    public void DuplicateEntriesAreQuarantinedEvenWhenTheDeclaredBootIsStale(string boot)
+    {
+        const string entry = """{"Chip":"chip","Index":0,"FanId":"fan","Original":{"Mode":0,"Command":0,"RestoreRequired":true}}""";
+        var contents = $$"""{"Version":1,"Boot":"{{boot}}","Entries":[{{entry}},{{entry}}]}""";
+        File.WriteAllText(JournalPath, contents);
+
+        var failure = Assert.Throws<InvalidDataException>(() => Journal());
+        Assert.Contains("duplicate", failure.Message);
+        Assert.False(File.Exists(JournalPath));
+        Assert.Equal(contents, File.ReadAllText(Assert.Single(_directory.GetFiles()).FullName));
     }
 
     [Fact]
@@ -189,13 +232,13 @@ public sealed class NctFanSessionTests : IDisposable
     }
 
     private string JournalPath => Path.Combine(_directory.FullName, "nct-fan-restore.json");
-    private NctFanJournal Journal(string boot = "boot-one") => new(_directory.FullName, boot);
+    private NctFanJournal Journal(string boot = FirstBoot) => new(_directory.FullName, boot);
     private NctFanSession Session(FakeChip chip, NctFanJournal journal) => new(chip, 0, "fan0", "CPU Fan", journal, _clock);
 
     public void Dispose()
     {
-        File.Delete(JournalPath);
-        File.Delete(JournalPath + ".tmp");
+        foreach (var file in _directory.GetFiles())
+            file.Delete();
         _directory.Delete();
     }
 

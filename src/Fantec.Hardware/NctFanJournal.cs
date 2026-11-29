@@ -7,6 +7,7 @@ internal sealed record NctFanEntry(string Chip, int Index, string FanId, NctFanO
 
 internal sealed class NctFanJournal
 {
+    private static readonly JsonSerializerOptions ReadOptions = new() { RespectRequiredConstructorParameters = true };
     private readonly string _path;
     private readonly string _boot;
     private readonly Dictionary<(string Chip, int Index), NctFanEntry> _entries = new();
@@ -15,21 +16,39 @@ internal sealed class NctFanJournal
     {
         _path = Path.Combine(directory, "nct-fan-restore.json");
         _boot = boot;
-        if (!File.Exists(_path))
-            return;
-        var saved = JsonSerializer.Deserialize<SavedJournal>(File.ReadAllBytes(_path));
-        if (saved is not { Version: 1, Boot.Length: > 0, Entries: not null })
-            throw new InvalidDataException("Unrecognized Nuvoton restore journal.");
-        if (saved.Boot != _boot)
+        // The quarantine name also blocks control if the helper restarts during this boot.
+        var quarantine = Path.Combine(directory, $"nct-fan-restore.invalid-{_boot}.json");
+        if (File.Exists(quarantine))
+            throw new InvalidDataException($"Damaged Nuvoton restore journal preserved as '{Path.GetFileName(quarantine)}'. Reboot to resume control.");
+
+        byte[] contents;
+        try { contents = File.ReadAllBytes(_path); }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { return; }
+
+        try
         {
-            // Firmware reinitializes its controls on the next boot.
-            File.Delete(_path);
-            return;
+            var saved = JsonSerializer.Deserialize<SavedJournal>(contents, ReadOptions);
+            if (saved is not { Version: 1, Boot: not null, Entries: not null } ||
+                !Guid.TryParseExact(saved.Boot, "N", out var bootId) || bootId == Guid.Empty)
+                throw new InvalidDataException("Unrecognized Nuvoton restore journal.");
+
+            foreach (var entry in saved.Entries)
+                if (entry is not { Chip.Length: > 0, Index: >= 0 and <= 15, FanId.Length: > 0, Original.RestoreRequired: true } ||
+                    !_entries.TryAdd((entry.Chip, entry.Index), entry))
+                    throw new InvalidDataException("Invalid or duplicate Nuvoton restore journal entry.");
+
+            if (!string.Equals(saved.Boot, _boot, StringComparison.OrdinalIgnoreCase))
+            {
+                // Firmware reinitializes its controls on the next boot.
+                File.Delete(_path);
+                _entries.Clear();
+            }
         }
-        foreach (var entry in saved.Entries)
-            if (entry is not { Chip.Length: > 0, Index: >= 0 and <= 15, FanId.Length: > 0, Original.RestoreRequired: true } ||
-                !_entries.TryAdd((entry.Chip, entry.Index), entry))
-                throw new InvalidDataException("Invalid or duplicate Nuvoton restore journal entry.");
+        catch (Exception exception) when (exception is InvalidDataException or JsonException)
+        {
+            File.Move(_path, quarantine);
+            throw new InvalidDataException($"Damaged Nuvoton restore journal moved to '{Path.GetFileName(quarantine)}'. Reboot to resume control. {exception.Message}", exception);
+        }
     }
 
     public IEnumerable<NctFanEntry> Pending => _entries.Values;

@@ -24,7 +24,9 @@ public static class SensorNames
     public static IReadOnlyDictionary<string, string> FormatStorageNames(IEnumerable<StorageTemperatureSensor> sensors)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var model in sensors.GroupBy(HardwareLabel, StringComparer.OrdinalIgnoreCase))
+        var channels = sensors.ToArray();
+        var byName = channels.ToLookup(sensor => sensor.SensorName.Trim(), StringComparer.OrdinalIgnoreCase);
+        foreach (var model in channels.GroupBy(HardwareLabel, StringComparer.OrdinalIgnoreCase))
         {
             var drives = model.GroupBy(sensor => sensor.HardwareId, StringComparer.Ordinal)
                 .OrderBy(drive => drive.Key, StringComparer.Ordinal).ToArray();
@@ -34,8 +36,11 @@ public static class SensorNames
                 if (drives.Length > 1) label = $"{label} #{index + 1}";
                 foreach (var sensor in drives[index])
                 {
-                    names.Add(sensor.SensorId, sensor.SensorName.Trim().Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase)
-                        ? $"{label}: Composite" : sensor.SensorName);
+                    var name = sensor.SensorName.Trim();
+                    if (name.Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase))
+                        names.Add(sensor.SensorId, $"{label}: Composite");
+                    else
+                        names.Add(sensor.SensorId, byName[name].Count() > 1 ? $"{label}: {name}" : sensor.SensorName);
                 }
             }
         }

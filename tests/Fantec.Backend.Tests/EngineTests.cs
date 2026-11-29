@@ -368,6 +368,8 @@ public sealed class EngineTests
         Assert.Equal(FanStatus.Critical, f.Rear().Status);
         Assert.Equal(100, f.Backend.GetDuty("rear"));
         Assert.Equal(FanStatus.Firmware, f.Engine.Snapshot.Fans.Single(fan => fan.Id == "bottom").Status);
+        var warning = Assert.Single(f.Engine.Events(100), e => e.Message.StartsWith("Critical temperature reached", StringComparison.Ordinal));
+        Assert.EndsWith("°C).", warning.Message);
     }
 
     [Theory]

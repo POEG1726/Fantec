@@ -1,0 +1,123 @@
+<Window
+    x:Class="Fantec.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Fantec.App.Views"
+    xmlns:vm="using:Fantec.App.ViewModels"
+    Title="Fantec">
+    <Grid x:Name="Root" Background="{ThemeResource FBackground}">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
+            <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
+            <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveKey" />
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnSearchKey" />
+            <KeyboardAccelerator Key="F5" Invoked="OnRefreshKey" />
+        </Grid.KeyboardAccelerators>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="196" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Background="{ThemeResource FSide}" BorderBrush="{ThemeResource FLine}" BorderThickness="0,0,1,0">
+            <Grid Padding="10,0,10,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="48" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="10" Padding="8,0" Background="Transparent">
+                    <Image Width="22" Height="22" AutomationProperties.AccessibilityView="Raw"><Image.Source><BitmapImage UriSource="ms-appx:///Assets/fantec.png" DecodePixelWidth="66" /></Image.Source></Image>
+                    <TextBlock Style="{StaticResource TitleText}" Text="Fantec" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Spacing="2">
+                    <Button x:Name="HomeButton" Style="{StaticResource NavButton}" Click="OnHome">
+                        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE80F;" FontSize="16" /><TextBlock Text="Home" /></StackPanel>
+                    </Button>
+                    <Button x:Name="SensorsButton" Style="{StaticResource NavButton}" Click="OnSensors">
+                        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="16" /><TextBlock Text="Sensors" /></StackPanel>
+                    </Button>
+                    <Button x:Name="SettingsButton" Style="{StaticResource NavButton}" Click="OnSettings">
+                        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="16" /><TextBlock Text="Settings" /></StackPanel>
+                    </Button>
+                    <TextBlock Style="{StaticResource SubText}" FontWeight="SemiBold" Margin="10,18,0,4" Text="Profiles" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="2">
+                    <StackPanel Spacing="4">
+                        <ItemsControl x:Name="SlotList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SlotRow">
+                                    <Grid Height="46" Margin="0,0,0,4" Background="Transparent">
+                                        <Border CornerRadius="6" Background="{ThemeResource FWash}" BorderBrush="{ThemeResource FAccent}" BorderThickness="1" Opacity="{x:Bind ActiveOpacity}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Style="{StaticResource SubtleButtonStyle}" Height="46" Padding="10,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsEnabled="{x:Bind HasData}" Click="OnLoadSlot" AutomationProperties.Name="{x:Bind LoadLabel}">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource StrongText}" Text="{x:Bind Name}" />
+                                                    <TextBlock Style="{StaticResource SubText}" Text="{x:Bind Status}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Visibility="{x:Bind SaveVisibility}" Click="OnSaveSlot" AutomationProperties.Name="{x:Bind SaveLabel}" ToolTipService.ToolTip="Save current setup here">
+                                                <FontIcon Glyph="&#xE74E;" FontSize="14" Foreground="{ThemeResource FAccent}" />
+                                            </Button>
+                                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="32" Padding="0" Visibility="{x:Bind MenuVisibility}" AutomationProperties.Name="Profile options">
+                                                <FontIcon Glyph="&#xE712;" FontSize="13" />
+                                                <Button.Flyout>
+                                                    <MenuFlyout>
+                                                        <MenuFlyoutItem Text="Rename" Click="OnRenameSlot" />
+                                                        <MenuFlyoutItem Text="Clear" Click="OnClearSlot" />
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                        </Grid>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="AddSlotButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6" FontSize="13" Content="Add slot" Click="OnAddSlot" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Padding="16,0,150,0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="TitleBar" Orientation="Horizontal" Spacing="12" Background="Transparent">
+                    <TextBlock x:Name="PageTitle" Style="{StaticResource TitleText}" Text="Home" />
+                    <TextBlock x:Name="StatusText" Style="{StaticResource SubText}" />
+                </StackPanel>
+                <StackPanel x:Name="HomeActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="PairButton" Style="{StaticResource SmallButton}" Content="Pair" Click="OnPair" />
+                    <Button x:Name="CalibrateButton" Style="{StaticResource SmallAccentButton}" Content="Calibrate" Click="OnCalibrate" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Spacing="6" Padding="16,0,16,8" x:Name="Bars">
+                <InfoBar x:Name="DraftBar" IsClosable="True" Severity="Informational" Title="Unsaved changes restored" Message="Your last unsaved setup is running. Save it to a profile to keep it." CloseButtonClick="OnDraftDismissed">
+                    <InfoBar.ActionButton><Button Content="Discard" Click="OnDiscardDraft" /></InfoBar.ActionButton>
+                </InfoBar>
+                <InfoBar x:Name="ErrorBar" Severity="Error" />
+                <InfoBar x:Name="ConnectionBar" IsClosable="False" Severity="Warning" Title="Not connected" Message="Waiting for the Fantec service." />
+                <InfoBar x:Name="EventBar" Severity="Warning" />
+            </StackPanel>
+
+            <views:HomeView x:Name="Home" Grid.Row="2" />
+            <ContentControl x:Name="SettingsHost" Grid.Row="2" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Grid>
+
+        <Grid x:Name="Scrim" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#33000000" Tapped="OnScrimTapped" />
+        <Border x:Name="PanelHost" Grid.ColumnSpan="2" Width="480" HorizontalAlignment="Right" Visibility="Collapsed" Margin="0,48,0,0" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0" />
+    </Grid>
+</Window>

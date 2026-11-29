@@ -109,15 +109,16 @@ public sealed partial class FanRow(string id, Session session) : Observable
 
     public void Update(FanReading? reading)
     {
-        Duty = reading?.Status == FanStatus.Firmware ? "Auto" : reading?.Duty is { } d ? $"{d:0} %" : "–";
-        DutyValue = reading?.Duty ?? 0;
+        Duty = reading?.Status == FanStatus.Firmware ? reading.Actual is { } a ? $"{a:0} %" : "Auto" : reading?.Duty is { } d ? $"{d:0} %" : "–";
+        DutyValue = reading?.Duty ?? reading?.Actual ?? 0;
         Rpm = reading?.Rpm is { } rpm ? $"{rpm:0} RPM" : "–";
-        Alert = reading?.Status is FanStatus.Stalled or FanStatus.SensorMissing or FanStatus.Critical;
+        Alert = reading?.Status is FanStatus.Stalled or FanStatus.SensorMissing or FanStatus.Critical or FanStatus.ControlFailed;
         Status = reading?.Status switch
         {
             FanStatus.Stalled => "Fan is not spinning",
             FanStatus.SensorMissing => "Temperature source is missing, running at 100 %",
             FanStatus.Critical => "Critical temperature, running at 100 %",
+            FanStatus.ControlFailed => reading.Actual is { } at ? $"The fan does not follow its setting, running at {at:0} %" : "The fan does not follow its setting",
             _ => "",
         };
     }

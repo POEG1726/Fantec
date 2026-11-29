@@ -8,7 +8,7 @@
 
 Fantec controls your fans from temperature curves. A small native service does the work, so the window can stay closed.
 
-> **Beta.** Everything in this release has been tested against the built-in simulator only. The hardware backend compiles, but it has not been run on a real motherboard yet. Keep an eye on temperatures the first time you enable a fan.
+> **Beta.** This release has been tested with the built-in simulator and simulated chips only. An earlier build ran on one board (MSI MS-7E92, Nuvoton NCT6687DR). It read sensors correctly but showed fan control bugs in LibreHardwareMonitor 0.9.6, so this release uses 0.9.7-pre785, whose fan control has not been run on a board yet. Keep an eye on temperatures and speeds the first time you enable a fan.
 
 ## Features
 
@@ -19,11 +19,11 @@ Fantec controls your fans from temperature curves. A small native service does t
 - **Automatic pairing.** Fantec finds out which speed sensor belongs to which fan. Fans without a sensor move to a hidden group.
 - **Custom sensors.** Mix, time average, offset and file sensors, which can be nested.
 - **Profile slots and recovery.** Empty slots you fill yourself, plus a *Last unsaved* entry that survives a crash or a reboot.
-- **Safety.** A missing temperature source or a critical temperature means 100 %. Stalled fans are kicked and reported. Pausing or stopping Fantec returns every fan to the BIOS.
+- **Safety.** A missing temperature source or a critical temperature means 100 %. Commands to Nuvoton NCT668x chips are read back, and a fan that does not follow is reported. Stalled fans are kicked and reported. Pausing or stopping Fantec returns every fan to the BIOS.
 - **Assisted setup** on first launch: sensors, pairing, naming and calibration.
 - **CLI and MCP** so that scripts and agents can read and control Fantec. MCP is off until you enable it in Settings, and changes need a second switch.
 - **Fan Control import.** Reads existing configurations and lists anything it could not map.
-- **BIOS curve plan** for the MSI MPG B850M EDGE TI MAX WIFI (BIOS 1.A33). It fits a curve to the board's four points and patches an offline dump. It does not write to firmware.
+- **BIOS curve plan** for the MSI MPG B850M EDGE TI MAX WIFI (BIOS 1.A33 and 5.A12). It fits a curve to the board's four points and patches an offline dump. It does not write to firmware.
 
 ## Install
 

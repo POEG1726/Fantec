@@ -18,7 +18,7 @@ public static class FanDialog
 
         left.Children.Add(FormRow.Text("Name", fan.Name, v => fan = fan with { Name = v.Trim() }, placeholder: fan.SystemName));
         left.Children.Add(FormRow.Combo("Role",
-            [(FanRole.Case, "Case"), (FanRole.CpuCooler, "CPU cooler"), (FanRole.Pump, "Pump"), (FanRole.Gpu, "GPU")], fan.Role, v => fan = fan with { Role = v }));
+            [(FanRole.Case, "Case fan"), (FanRole.CpuCooler, "CPU cooler fan"), (FanRole.Pump, "Water pump"), (FanRole.Gpu, "GPU fan")], fan.Role, v => fan = fan with { Role = v }));
         var speeds = new List<(string? Value, string Name)> { (null, "Not paired") };
         speeds.AddRange(session.Snapshot.Sensors.Where(s => s.Kind == SensorKind.FanSpeed).Select(s => ((string?)s.Id, session.SensorName(s.Id))));
         left.Children.Add(FormRow.Combo("Speed sensor", speeds, fan.SpeedSensorId, v => fan = fan with { SpeedSensorId = v }, width: 180));

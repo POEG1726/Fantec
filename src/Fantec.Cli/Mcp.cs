@@ -25,7 +25,8 @@ internal static class Mcp
         var options = new McpServerOptions
         {
             ServerInfo = new Implementation { Name = "fantec", Version = "0.1.0" },
-            ServerInstructions = "Use getDocument to discover configuration IDs and getSnapshot to read live values. "
+            ServerInstructions = "Use getDocument for configuration IDs, getSnapshot for live temperatures and fans, "
+                + "and getTelemetry for CPU and GPU power, clocks and load. "
                 + "Temperatures are in Celsius. Mutating tools require the service's MCP write permission.",
             Handlers =
             {

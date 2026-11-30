@@ -22,6 +22,11 @@ public interface IControlBackend
     IReadOnlyList<SensorReading> RefreshSensors() => ReadSensors();
     bool SnapshotReadNeeded => false;
     IReadOnlyList<SensorReading> ReadSnapshotSensors() => ReadSensors();
+    IReadOnlyList<SensorReading> ReadWithTelemetry(bool forSnapshot, out IReadOnlyList<TelemetryReading> telemetry)
+    {
+        telemetry = [];
+        return forSnapshot ? ReadSnapshotSensors() : ReadSensors();
+    }
     void SetDuty(string fanId, double? duty);
     void Advance(TimeSpan elapsed);
     void Restore();

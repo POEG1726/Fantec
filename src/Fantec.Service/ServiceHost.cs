@@ -25,7 +25,8 @@ internal sealed class ServiceHost : IDisposable
     private readonly ControlEngine engine;
     private readonly TimeProvider clock;
     private readonly PipeSecurity security;
-    private TaskCompletionSource? snapshotRefresh;
+    private TaskCompletionSource<SnapshotRead>? snapshotRefresh;
+    private bool telemetryRequested;
 
     public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null)
     {
@@ -184,11 +185,13 @@ internal sealed class ServiceHost : IDisposable
                     var refresh = waiting is not null && engine.NeedsSnapshotRefresh;
                     var previous = engine.Snapshot.Sequence;
                     // Use the normal engine read slot and timeout, even with several waiting clients.
-                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh);
-                    if (waiting is not null && (!refresh || engine.Snapshot.Sequence != previous))
+                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh, telemetryRequested);
+                    if (waiting is not null && (engine.Snapshot.Sequence != previous ||
+                        !refresh && (!telemetryRequested || !engine.NeedsTelemetry)))
                     {
                         snapshotRefresh = null;
-                        waiting.SetResult();
+                        telemetryRequested = false;
+                        waiting.SetResult(new(engine.Snapshot, engine.Telemetry));
                     }
                 }
             }
@@ -230,15 +233,15 @@ internal sealed class ServiceHost : IDisposable
                 try { request = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeRequest>()); }
                 catch (JsonException) { break; }
                 if (request is null) break;
-                Task? refresh;
+                Task<SnapshotRead>? refresh;
                 lock (gate)
                 {
                     if (Handle(session, request, out refresh) is { } reply)
                         session.Send(reply);
                 }
                 if (refresh is null) continue;
-                await refresh.WaitAsync(ct).ConfigureAwait(false);
-                lock (gate) session.Send(Handle(session, request, out _, allowRefresh: false)!);
+                var sample = await refresh.WaitAsync(ct).ConfigureAwait(false);
+                lock (gate) session.Send(Handle(session, request, out _, sample)!);
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
@@ -273,7 +276,7 @@ internal sealed class ServiceHost : IDisposable
             if (session.Kind is not null && (session.Kind != ClientKind.Mcp || engine.Document.Settings.McpEnabled)) session.Send(push);
     }
 
-    private Packet? Handle(Session session, PipeRequest request, out Task? refresh, bool allowRefresh = true)
+    private Packet? Handle(Session session, PipeRequest request, out Task<SnapshotRead>? refresh, SnapshotRead? sample = null)
     {
         refresh = null;
         try
@@ -287,12 +290,14 @@ internal sealed class ServiceHost : IDisposable
                 return Reply(request, true);
             }
             Authorize(session.Kind.Value, request.Method);
-            if (allowRefresh && request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh)
+            if (sample is null && (request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh ||
+                request.Method == "getTelemetry" && engine.NeedsTelemetry))
             {
+                telemetryRequested |= request.Method == "getTelemetry";
                 refresh = (snapshotRefresh ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
                 return null;
             }
-            var result = Dispatch(session, request.Method, args);
+            var result = Dispatch(session, request.Method, args, sample);
             return new Packet(new PipeMessage(request.Id, result), request.Method == "shutdown");
         }
         catch (HardwareHostException ex)
@@ -325,7 +330,7 @@ internal sealed class ServiceHost : IDisposable
             throw new FantecException(ErrorCode.McpDisabled, "MCP is disabled in Fantec Settings.");
         switch (method)
         {
-            case "getDocument" or "getSnapshot" or "getHistory" or "getEvents" or "evaluateCurve"
+            case "getDocument" or "getSnapshot" or "getTelemetry" or "getHistory" or "getEvents" or "evaluateCurve"
                 or "getBiosTargets" or "planBiosExport":
                 return;
             case "updateSettings" or "shutdown" or "exportFile" or "importFile" or "importFanControl":
@@ -337,13 +342,14 @@ internal sealed class ServiceHost : IDisposable
         }
     }
 
-    private JsonElement Dispatch(Session session, string method, PipeArguments a)
+    private JsonElement Dispatch(Session session, string method, PipeArguments a, SnapshotRead? sample)
     {
         var store = engine.Store;
         return method switch
         {
             "getDocument" => Element(engine.Document),
-            "getSnapshot" => Element(engine.Snapshot),
+            "getSnapshot" => Element(sample?.Snapshot ?? engine.Snapshot),
+            "getTelemetry" => Element(TelemetryResult(sample)),
             "getHistory" => Element(engine.GetHistory(Required(a.Ids, "ids"))),
             "getEvents" => Element(engine.Events(a.Max ?? 100)),
             "upsertFan" => Element(engine.UpsertFan(Required(a.Fan, "fan"))),
@@ -388,6 +394,12 @@ internal sealed class ServiceHost : IDisposable
             "shutdown" => Element(true),
             _ => throw new FantecException(ErrorCode.NotFound, $"Unknown method '{method}'.")
         };
+    }
+
+    private TelemetryFrame TelemetryResult(SnapshotRead? sample)
+    {
+        var snapshot = sample?.Snapshot ?? engine.Snapshot;
+        return (sample is null ? engine.Telemetry : sample.Telemetry) ?? new(snapshot.Sequence, snapshot.When, []);
     }
 
     private JsonElement ImportFanControl(Session session, PipeArguments arguments)
@@ -440,6 +452,7 @@ internal sealed class ServiceHost : IDisposable
     }
 
     private sealed record Packet(PipeMessage Message, bool Shutdown = false);
+    private sealed record SnapshotRead(Snapshot Snapshot, TelemetryFrame? Telemetry);
 
     private sealed class Session(NamedPipeServerStream pipe, CancellationToken ct)
     {

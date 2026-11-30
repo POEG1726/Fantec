@@ -85,7 +85,7 @@ internal sealed class LhmBackend : IDisposable
         }
     }
 
-    public HardwareReply Read(bool force = false, bool forSnapshot = false)
+    public HardwareReply Read(bool force = false, bool forSnapshot = false, bool includeTelemetry = false)
     {
         lock (_gate)
         {
@@ -142,8 +142,37 @@ internal sealed class LhmBackend : IDisposable
                 }).ToArray();
             var oldestAge = _polling.OldestNonStorageAge(parts.Where(part => part.HardwareType != HardwareType.Storage &&
                 !IsDisabled(part, _polling.Settings)).Select(part => part.Identifier.ToString()));
-            return State(_fanDescriptions, readings) with { OldestNonStorageAgeSeconds = oldestAge };
+            return State(_fanDescriptions, readings) with
+            {
+                OldestNonStorageAgeSeconds = oldestAge,
+                Telemetry = includeTelemetry ? ReadTelemetry(sensors) : null
+            };
         }
+    }
+
+    private static TelemetryReading[] ReadTelemetry(IEnumerable<ISensor> sensors)
+    {
+        var readings = new List<TelemetryReading>();
+        var labels = new List<HardwareSensorLabel>();
+        foreach (var sensor in sensors)
+        {
+            var kind = sensor.SensorType switch
+            {
+                SensorType.Power => TelemetryKind.Power,
+                SensorType.Clock => TelemetryKind.Clock,
+                SensorType.Load => TelemetryKind.Load,
+                _ => (TelemetryKind?)null
+            };
+            if (kind is null) continue;
+            var group = Group(sensor.Hardware);
+            if (!TelemetrySensors.Includes(group, kind.Value, sensor.Name)) continue;
+
+            var id = Id(sensor);
+            readings.Add(new(id, sensor.Name, group, kind.Value, Finite(sensor.Value)));
+            labels.Add(new(id, sensor.Hardware.Identifier.ToString(), sensor.Hardware.Name, sensor.Name));
+        }
+        var names = SensorNames.FormatHardwareNames(labels);
+        return readings.Select(reading => reading with { Name = names[reading.Id] }).ToArray();
     }
 
     public HardwareReply SetDuty(string? fanId, double? duty)

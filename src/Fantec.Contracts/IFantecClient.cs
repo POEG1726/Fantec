@@ -22,6 +22,7 @@ public interface IFantecClient : IAsyncDisposable
 
     Task<Document> GetDocumentAsync(CancellationToken ct = default);
     Task<Snapshot> GetSnapshotAsync(CancellationToken ct = default);
+    Task<TelemetryFrame> GetTelemetryAsync(CancellationToken ct = default);
     Task<History> GetHistoryAsync(IReadOnlyList<string> ids, CancellationToken ct = default);
     Task<IReadOnlyList<EventEntry>> GetEventsAsync(int max, CancellationToken ct = default);
 

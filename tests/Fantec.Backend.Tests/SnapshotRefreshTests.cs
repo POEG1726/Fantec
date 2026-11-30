@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using System.Threading.Channels;
 using Fantec.Client;
 using Fantec.Contracts;
 using Fantec.Core;
@@ -39,18 +40,31 @@ public sealed class SnapshotRefreshTests
                 Assert.All(frames, frame => Assert.Equal(56, Temperature(frame)));
                 Assert.Equal(1, backend.SnapshotReads);
                 Assert.Equal(56, Temperature(await mcp.GetSnapshotAsync(ct)));
+                Assert.False(backend.TelemetryRequested.Task.IsCompleted);
+
+                var pushed = Channel.CreateUnbounded<Snapshot>();
+                ui.SnapshotReceived += frame => pushed.Writer.TryWrite(frame);
+                backend.Stale = true;
+                var telemetry = await mcp.GetTelemetryAsync(ct);
+                Snapshot sampled;
+                do { sampled = await pushed.Reader.ReadAsync(ct); } while (sampled.Sequence < telemetry.Sequence);
+                Assert.True(await backend.TelemetryRequested.Task.WaitAsync(ct));
+                Assert.Equal(2, backend.SnapshotReads);
+                Assert.Equal(sampled.Sequence, telemetry.Sequence);
+                Assert.Equal(sampled.When, telemetry.When);
+                Assert.Single(telemetry.Readings, reading => reading.Kind == TelemetryKind.Power);
 
                 var fan = document.Fans.Single(fan => fan.Id == "cpu");
                 await cli.UpsertFanAsync(fan with { SpeedSensorId = "rpm.cpu" }, ct);
                 await cli.StartCalibrationAsync([fan.Id], ct);
                 backend.Stale = true;
                 _ = await mcp.GetSnapshotAsync(ct);
-                Assert.Equal(1, backend.SnapshotReads);
+                Assert.Equal(2, backend.SnapshotReads);
                 await cli.CancelCalibrationAsync(ct);
 
                 await cli.StartPairingAsync([fan.Id], ct);
                 _ = await ui.GetSnapshotAsync(ct);
-                Assert.Equal(1, backend.SnapshotReads);
+                Assert.Equal(2, backend.SnapshotReads);
             }
             finally
             {
@@ -100,6 +114,7 @@ public sealed class SnapshotRefreshTests
         private readonly SimulatorBackend simulator = new();
         public volatile bool Stale;
         public bool TimeOut { get; init; }
+        public TaskCompletionSource<bool> TelemetryRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int SnapshotReads { get; private set; }
         public bool SnapshotReadNeeded => Stale;
         public bool Simulated => true;
@@ -114,6 +129,13 @@ public sealed class SnapshotRefreshTests
             if (TimeOut) throw new HardwareHostException("Simulated read timeout.", new TimeoutException());
             Stale = false;
             return ReadSensors();
+        }
+
+        public IReadOnlyList<SensorReading> ReadWithTelemetry(bool forSnapshot, out IReadOnlyList<TelemetryReading> telemetry)
+        {
+            TelemetryRequested.TrySetResult(forSnapshot);
+            telemetry = [new("power.cpu", "CPU Package", "CPU", TelemetryKind.Power, 42)];
+            return forSnapshot ? ReadSnapshotSensors() : ReadSensors();
         }
 
         public double? GetDuty(string id) => simulator.GetDuty(id);

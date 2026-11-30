@@ -192,6 +192,8 @@ internal static class Commands
             (c, _, ct) => c.GetDocumentAsync(ct)),
         Read("get-snapshot", "getSnapshot", "Read current fan, sensor and operation status.", [],
             (c, _, ct) => c.GetSnapshotAsync(ct)),
+        Read("get-telemetry", "getTelemetry", "Read CPU and GPU power, clocks and load.", [],
+            (c, _, ct) => c.GetTelemetryAsync(ct)),
         Read("get-history", "getHistory", "Read the recent one-second samples.",
             [new("ids", ParameterKind.StringList, "Series IDs. Omit to return all series.", Optional: true)],
             (c, a, ct) => c.GetHistoryAsync(a.Get<IReadOnlyList<string>>("ids", []), ct)),

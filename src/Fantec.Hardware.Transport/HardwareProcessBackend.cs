@@ -87,9 +87,16 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
     public bool PairOnDiscovery => true;
     public IReadOnlyList<BackendFan> Fans { get; private set; } = [];
 
-    public IReadOnlyList<SensorReading> ReadSensors() => Read();
-    public IReadOnlyList<SensorReading> RefreshSensors() => Read(force: true);
-    public IReadOnlyList<SensorReading> ReadSnapshotSensors() => Read(forSnapshot: true);
+    public IReadOnlyList<SensorReading> ReadSensors() => Read().Sensors ?? [];
+    public IReadOnlyList<SensorReading> RefreshSensors() => Read(force: true).Sensors ?? [];
+    public IReadOnlyList<SensorReading> ReadSnapshotSensors() => Read(forSnapshot: true).Sensors ?? [];
+
+    public IReadOnlyList<SensorReading> ReadWithTelemetry(bool forSnapshot, out IReadOnlyList<TelemetryReading> telemetry)
+    {
+        var reply = Read(forSnapshot: forSnapshot, includeTelemetry: true);
+        telemetry = reply.Telemetry ?? [];
+        return reply.Sensors ?? [];
+    }
 
     public bool SnapshotReadNeeded
     {
@@ -100,18 +107,18 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
         }
     }
 
-    private IReadOnlyList<SensorReading> Read(bool force = false, bool forSnapshot = false)
+    private HardwareReply Read(bool force = false, bool forSnapshot = false, bool includeTelemetry = false)
     {
         lock (_gate)
         {
             var started = TimeProvider.System.GetTimestamp();
-            var reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot));
+            var reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot, IncludeTelemetry: includeTelemetry));
             // Include the flight time so the cached age never understates how old the readings may be.
             _lastReadStarted = started;
             _oldestNonStorageAge = reply.OldestNonStorageAgeSeconds;
             Fans = Array.AsReadOnly(reply.Fans ?? []);
             UpdateDuties(reply);
-            return reply.Sensors ?? [];
+            return reply;
         }
     }
 

@@ -15,6 +15,10 @@ public sealed record SensorReading
     public double? Max { get; init; }
 }
 
+public enum TelemetryKind { Power, Clock, Load }
+public sealed record TelemetryReading(string Id, string Name, string Group, TelemetryKind Kind, double? Value);
+public sealed record TelemetryFrame(long Sequence, DateTimeOffset When, IReadOnlyList<TelemetryReading> Readings);
+
 public enum FanStatus { Firmware, Following, Manual, Override, Boost, Critical, Calibrating, SensorMissing, Stalled, ControlFailed }
 
 public sealed record FanReading

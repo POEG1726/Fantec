@@ -45,7 +45,7 @@ internal static partial class Program
                 {
                     reply = request.Operation switch
                     {
-                        "read" => backend.Read(request.Force, request.ForSnapshot),
+                        "read" => backend.Read(request.Force, request.ForSnapshot, request.IncludeTelemetry),
                         "setDuty" => backend.SetDuty(request.FanId, request.Duty),
                         "restore" => backend.Restore(),
                         "recoverControls" => backend.RecoverControls(request.RestoreIds ??

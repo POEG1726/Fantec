@@ -15,6 +15,7 @@ from scipy.io import wavfile
 
 HOP = 0.1            # s, one level per hop
 EDGE = 1.0           # s cut from both ends of a step
+HIGH = 2000, 16000   # Hz, the band of hiss and wind noise, reported on its own
 
 
 def load(path):
@@ -111,7 +112,7 @@ def tones(f, spectrum, count=3):
     s = db(spectrum)
     found = []
     for i in range(3, len(f) - 3):
-        if 60 <= f[i] <= 8000 and s[i] == s[i - 2 : i + 3].max():
+        if 60 <= f[i] <= 16000 and s[i] == s[i - 2 : i + 3].max():
             near = np.r_[s[max(0, i - 25) : i - 2], s[i + 3 : i + 26]]
             excess = s[i] - np.median(near)
             if excess >= 6:
@@ -143,12 +144,13 @@ def main():
         mean = power[i:j][quiet].mean(axis=0)
         entry = {
             "label": step["label"], "dba": round(float(db(mean.sum())), 2),
+            "high": round(float(db(mean[(f >= HIGH[0]) & (f <= HIGH[1])].sum())), 2),
             "spread": round(float(np.percentile(part, 90) - np.percentile(part, 10)), 2),
             "rpm": {g: round(float(np.mean([r["fans"][g]["rpm"] or 0 for r in step["rows"]]))) for g in step["rows"][0]["fans"]},
             "tones": tones(f, mean),
         }
         result.append(entry)
-        print(f"{entry['label']:<22} {entry['dba']:7.2f} dBA  spread {entry['spread']:4.1f}", entry["rpm"],
+        print(f"{entry['label']:<22} {entry['dba']:7.2f} dBA  high {entry['high']:7.2f}  spread {entry['spread']:4.1f}", entry["rpm"],
               " ".join(f"{t['hz']} Hz +{t['excess']}" for t in entry["tones"]))
     if len(sys.argv) > 3:
         Path(sys.argv[3]).write_text(json.dumps({"alignment": quality, "drift": drift, "clipped": clipped, "steps": result}, indent=1))

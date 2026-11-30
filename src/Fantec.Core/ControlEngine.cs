@@ -51,11 +51,12 @@ public sealed class ControlEngine
     public bool Paused { get; private set; }
     public bool DiscoveringTachometers => discoveryWindows.Count != 0;
     public bool AssistedWorkRunning => calibration?.IsRunning == true || pairing?.IsRunning == true;
+    public bool NeedsSnapshotRefresh => !suspended && !AssistedWorkRunning && backend.SnapshotReadNeeded;
     public event Action<Document>? DocumentChanged;
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<EventEntry>? EventLogged;
 
-    public void Tick(TimeSpan elapsed)
+    public void Tick(TimeSpan elapsed, bool refreshSnapshot = false)
     {
         if (suspended) return;
         var now = clock.GetUtcNow();
@@ -64,7 +65,7 @@ public sealed class ControlEngine
         IReadOnlyList<SensorReading>? readings = null;
         if (snapshotDue)
         {
-            RefreshSensors();
+            ReadSensors(forSnapshot: refreshSnapshot);
             readings = sensors.Evaluate(rawSensors, Document, now);
             if (AssistedWorkRunning && EvaluateCritical(Document.Settings, readings.ToDictionary(x => x.Id)))
             {
@@ -119,9 +120,9 @@ public sealed class ControlEngine
 
     public void RefreshSensors() => ReadSensors(force: false);
 
-    private void ReadSensors(bool force)
+    private void ReadSensors(bool force = false, bool forSnapshot = false)
     {
-        var readings = force ? backend.RefreshSensors() : backend.ReadSensors();
+        var readings = forSnapshot ? backend.ReadSnapshotSensors() : force ? backend.RefreshSensors() : backend.ReadSensors();
         var now = clock.GetUtcNow();
         var pairs = DiscoveryPairs(readings, now);
         Store.DiscoverFans(backend.Fans, pairs);

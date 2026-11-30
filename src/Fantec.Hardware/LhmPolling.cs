@@ -1,53 +1,43 @@
 using Fantec.Hardware.Transport;
-using LibreHardwareMonitor.Hardware;
 
 namespace Fantec.Hardware;
 
 internal sealed class LhmPolling(TimeProvider clock, HardwarePollSettings settings)
 {
     private readonly Dictionary<string, long> lastUpdate = new(StringComparer.Ordinal);
-    private readonly ControlPolling controls = new(clock);
 
     public HardwarePollSettings Settings { get; private set; } = settings;
 
-    public void Configure(Computer computer, HardwarePollSettings settings, bool keepMotherboardForRecovery = false)
+    public void Configure(HardwarePollSettings settings)
     {
         if (!Settings.DisabledGroups.SequenceEqual(settings.DisabledGroups, StringComparer.OrdinalIgnoreCase))
             lastUpdate.Clear();
         Settings = settings;
-        ApplyGroups(computer, keepMotherboardForRecovery);
     }
 
-    public void ApplyGroups(Computer computer, bool keepMotherboardForRecovery = false)
+    public double? OldestNonStorageAge(IEnumerable<string> ids)
     {
-        bool Enabled(string group) => !Settings.DisabledGroups.Contains(group, StringComparer.OrdinalIgnoreCase);
-        computer.IsCpuEnabled = Enabled("CPU");
-        computer.IsGpuEnabled = Enabled("GPU");
-        computer.IsMotherboardEnabled = keepMotherboardForRecovery || Enabled("Motherboard");
-        computer.IsMemoryEnabled = Enabled("Memory");
-        computer.IsStorageEnabled = Enabled("Storage");
-        computer.IsControllerEnabled = Enabled("Liquid cooling");
+        var now = clock.GetTimestamp();
+        return ids.Select(id => (double?)clock.GetElapsedTime(lastUpdate[id], now).TotalSeconds).Max();
     }
 
-    public void ObserveControls(IEnumerable<string> active) => controls.Observe(active);
-
-    public bool ShouldUpdate(IHardware hardware, bool force)
+    public bool ShouldUpdate(string id, bool storage, bool force, bool snapshot, IReadOnlyList<string> active)
     {
-        var id = hardware.Identifier.ToString();
         var now = clock.GetTimestamp();
         if (lastUpdate.TryGetValue(id, out var previous))
         {
-            if (hardware.HardwareType == HardwareType.Storage)
+            var age = clock.GetElapsedTime(previous, now).TotalSeconds;
+            if (storage)
             {
-                if (clock.GetElapsedTime(previous, now).TotalSeconds < Settings.StorageIntervalSeconds)
+                if (age < Settings.StorageIntervalSeconds)
                     return false;
             }
-            else if (!force && Settings.FastSensorIds is { } needed &&
-                clock.GetElapsedTime(previous, now).TotalSeconds < Settings.IdleIntervalSeconds)
+            else if (!force && Settings.FastSensorIds is { } needed && age < Settings.IdleIntervalSeconds &&
+                (!snapshot || age <= 1))
             {
                 var prefix = id + "/";
                 if (!needed.Any(sensor => sensor.StartsWith(prefix, StringComparison.Ordinal)) &&
-                    !controls.NeedsFastPolling(prefix))
+                    !active.Any(control => control.StartsWith(prefix, StringComparison.Ordinal)))
                     return false;
             }
         }

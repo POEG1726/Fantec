@@ -22,6 +22,8 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
     private readonly Queue<string> _warnings = new();
     private bool _disposed;
     private HardwareHostException? _failure;
+    private long _lastReadStarted;
+    private double? _oldestNonStorageAge;
 
     private HardwareProcessBackend(Process process, TimeProvider clock, string executable, string dataDirectory,
         HardwarePollSettings polling)
@@ -85,14 +87,28 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
     public bool PairOnDiscovery => true;
     public IReadOnlyList<BackendFan> Fans { get; private set; } = [];
 
-    public IReadOnlyList<SensorReading> ReadSensors() => Read(force: false);
+    public IReadOnlyList<SensorReading> ReadSensors() => Read();
     public IReadOnlyList<SensorReading> RefreshSensors() => Read(force: true);
+    public IReadOnlyList<SensorReading> ReadSnapshotSensors() => Read(forSnapshot: true);
 
-    private IReadOnlyList<SensorReading> Read(bool force)
+    public bool SnapshotReadNeeded
+    {
+        get
+        {
+            lock (_gate)
+                return _oldestNonStorageAge is { } age && age + TimeProvider.System.GetElapsedTime(_lastReadStarted).TotalSeconds > 1;
+        }
+    }
+
+    private IReadOnlyList<SensorReading> Read(bool force = false, bool forSnapshot = false)
     {
         lock (_gate)
         {
-            var reply = Send(new HardwareRequest("read", Force: force));
+            var started = TimeProvider.System.GetTimestamp();
+            var reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot));
+            // Include the flight time so the cached age never understates how old the readings may be.
+            _lastReadStarted = started;
+            _oldestNonStorageAge = reply.OldestNonStorageAgeSeconds;
             Fans = Array.AsReadOnly(reply.Fans ?? []);
             UpdateDuties(reply);
             return reply.Sensors ?? [];

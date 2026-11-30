@@ -6,7 +6,7 @@ namespace Fantec.Hardware.Transport;
 
 public sealed record HardwareRequest(string Operation, string? FanId = null, double? Duty = null,
     string[]? RestoreIds = null, HardwarePollSettings? Polling = null, string? DataDirectory = null, bool Force = false,
-    string[]? RetainIds = null);
+    string[]? RetainIds = null, bool ForSnapshot = false);
 
 public sealed record HardwarePollSettings(string[] DisabledGroups, string[]? FastSensorIds,
     bool ExcludeUsbStorage, int StorageIntervalSeconds, int IdleIntervalSeconds = 10);
@@ -16,7 +16,8 @@ public sealed record HardwareReply(
     SensorReading[]? Sensors = null,
     Dictionary<string, double?>? Duties = null,
     Dictionary<string, double>? EffectiveDuties = null,
-    string? Error = null, string[]? Warnings = null, string[]? FailedFans = null, bool RecoverableError = false);
+    string? Error = null, string[]? Warnings = null, string[]? FailedFans = null, bool RecoverableError = false,
+    double? OldestNonStorageAgeSeconds = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(HardwareRequest))]

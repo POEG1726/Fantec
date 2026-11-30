@@ -8,7 +8,7 @@
 
 Fantec controls your fans from temperature curves. A small native service does the work, so the window can stay closed.
 
-> **Beta.** This release has been tested with the built-in simulator and simulated chips only. An earlier build ran on one board (MSI MS-7E92, Nuvoton NCT6687DR). It read sensors correctly but showed fan control bugs in LibreHardwareMonitor 0.9.6, so this release uses 0.9.7-pre785, whose fan control has not been run on a board yet. Keep an eye on temperatures and speeds the first time you enable a fan.
+> **Beta.** Tested with the built-in simulator and on one board (MSI MS-7E92, BIOS 5.A12, Nuvoton NCT6687DR), where sensors, fan duty, hand-back to the BIOS, crash recovery and service stop worked. Calibration failed there. It has been fixed since, but only against simulated fans. Pairing and other boards have not been tried. Keep an eye on temperatures and speeds the first time you enable a fan.
 
 ## Features
 

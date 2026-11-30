@@ -25,6 +25,7 @@ internal sealed class ServiceHost : IDisposable
     private readonly ControlEngine engine;
     private readonly TimeProvider clock;
     private readonly PipeSecurity security;
+    private TaskCompletionSource? snapshotRefresh;
 
     public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null)
     {
@@ -179,7 +180,16 @@ internal sealed class ServiceHost : IDisposable
                             sessions.Any(session => session.Kind is ClientKind.Ui or ClientKind.Cli or ClientKind.Mcp);
                         hardware.Configure(HardwarePollingPolicy.For(engine.Document, fullRate));
                     }
-                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)));
+                    var waiting = snapshotRefresh;
+                    var refresh = waiting is not null && engine.NeedsSnapshotRefresh;
+                    var previous = engine.Snapshot.Sequence;
+                    // Use the normal engine read slot and timeout, even with several waiting clients.
+                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh);
+                    if (waiting is not null && (!refresh || engine.Snapshot.Sequence != previous))
+                    {
+                        snapshotRefresh = null;
+                        waiting.SetResult();
+                    }
                 }
             }
         }
@@ -220,11 +230,15 @@ internal sealed class ServiceHost : IDisposable
                 try { request = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeRequest>()); }
                 catch (JsonException) { break; }
                 if (request is null) break;
+                Task? refresh;
                 lock (gate)
                 {
-                    var reply = Handle(session, request);
-                    session.Send(reply);
+                    if (Handle(session, request, out refresh) is { } reply)
+                        session.Send(reply);
                 }
+                if (refresh is null) continue;
+                await refresh.WaitAsync(ct).ConfigureAwait(false);
+                lock (gate) session.Send(Handle(session, request, out _, allowRefresh: false)!);
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
@@ -259,8 +273,9 @@ internal sealed class ServiceHost : IDisposable
             if (session.Kind is not null && (session.Kind != ClientKind.Mcp || engine.Document.Settings.McpEnabled)) session.Send(push);
     }
 
-    private Packet Handle(Session session, PipeRequest request)
+    private Packet? Handle(Session session, PipeRequest request, out Task? refresh, bool allowRefresh = true)
     {
+        refresh = null;
         try
         {
             var args = request.Params?.Deserialize(FantecJsonContext.Type<PipeArguments>()) ?? new();
@@ -272,6 +287,11 @@ internal sealed class ServiceHost : IDisposable
                 return Reply(request, true);
             }
             Authorize(session.Kind.Value, request.Method);
+            if (allowRefresh && request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh)
+            {
+                refresh = (snapshotRefresh ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                return null;
+            }
             var result = Dispatch(session, request.Method, args);
             return new Packet(new PipeMessage(request.Id, result), request.Method == "shutdown");
         }

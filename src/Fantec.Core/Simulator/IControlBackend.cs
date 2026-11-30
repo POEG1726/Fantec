@@ -20,6 +20,8 @@ public interface IControlBackend
     bool ControlFailed(string fanId) => false;
     IReadOnlyList<string> DrainWarnings() => [];
     IReadOnlyList<SensorReading> RefreshSensors() => ReadSensors();
+    bool SnapshotReadNeeded => false;
+    IReadOnlyList<SensorReading> ReadSnapshotSensors() => ReadSensors();
     void SetDuty(string fanId, double? duty);
     void Advance(TimeSpan elapsed);
     void Restore();

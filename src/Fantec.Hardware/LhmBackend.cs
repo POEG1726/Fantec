@@ -41,7 +41,7 @@ internal sealed class LhmBackend : IDisposable
             WarnOnce("nct-journal", $"Nuvoton fan controls are read-only because restore persistence is unavailable. {exception.Message}");
         }
         StorageDevice.ExcludeUsbDevices = polling.ExcludeUsbStorage;
-        _polling.ApplyGroups(_computer, HasPendingRestore);
+        ApplyGroups();
         _powerNotification = new PowerNotification(OnPowerChanged);
         try
         {
@@ -79,21 +79,23 @@ internal sealed class LhmBackend : IDisposable
                     TryRelease(session);
             }
             StorageDevice.ExcludeUsbDevices = settings.ExcludeUsbStorage;
-            _polling.Configure(_computer, settings, HasPendingRestore);
+            _polling.Configure(settings);
+            ApplyGroups();
             return State();
         }
     }
 
-    public HardwareReply Read(bool force = false)
+    public HardwareReply Read(bool force = false, bool forSnapshot = false)
     {
         lock (_gate)
         {
             if (_suspended)
                 return State(fans: _fanDescriptions, sensors: []);
             var parts = Flatten(_computer.Hardware).Where(Include).ToArray();
-            ObserveControls();
+            var active = _owned.Keys.Concat(_nct.Values.Where(session => session.AppliedDuty is not null)
+                .Select(session => session.Id)).ToArray();
             foreach (var part in parts)
-                if (_polling.ShouldUpdate(part, force))
+                if (_polling.ShouldUpdate(part.Identifier.ToString(), part.HardwareType == HardwareType.Storage, force, forSnapshot, active))
                     part.Update();
             DiscoverNctDevices(parts);
             var sensors = parts.Where(part => !IsDisabled(part, _polling.Settings)).SelectMany(part => part.Sensors)
@@ -116,7 +118,7 @@ internal sealed class LhmBackend : IDisposable
                     _warnings.Add(warning);
             }
             if (!HasPendingRestore && _polling.Settings.DisabledGroups.Contains("Motherboard", StringComparer.OrdinalIgnoreCase))
-                _polling.ApplyGroups(_computer);
+                ApplyGroups();
             _fanDescriptions = FanControlNames.Resolve(
                 discovered.Values.Select(sensor => new FanControlLabel(
                     Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Hardware.Name, sensor.Index,
@@ -138,7 +140,9 @@ internal sealed class LhmBackend : IDisposable
                     Kind = sensor.SensorType == SensorType.Fan ? SensorKind.FanSpeed : SensorKind.Temperature,
                     Value = Finite(sensor.Value)
                 }).ToArray();
-            return State(_fanDescriptions, readings);
+            var oldestAge = _polling.OldestNonStorageAge(parts.Where(part => part.HardwareType != HardwareType.Storage &&
+                !IsDisabled(part, _polling.Settings)).Select(part => part.Identifier.ToString()));
+            return State(_fanDescriptions, readings) with { OldestNonStorageAgeSeconds = oldestAge };
         }
     }
 
@@ -367,12 +371,19 @@ internal sealed class LhmBackend : IDisposable
 
     private static bool IsUsb(StorageDevice disk) => disk.Storage.IsUsbConnected;
 
-    private void ObserveControls() => _polling.ObserveControls(_owned.Keys.Concat(
-        _journal?.Pending.Select(entry => entry.FanId) ?? []));
+    private void ApplyGroups()
+    {
+        bool Enabled(string group) => !_polling.Settings.DisabledGroups.Contains(group, StringComparer.OrdinalIgnoreCase);
+        _computer.IsCpuEnabled = Enabled("CPU");
+        _computer.IsGpuEnabled = Enabled("GPU");
+        _computer.IsMotherboardEnabled = HasPendingRestore || Enabled("Motherboard");
+        _computer.IsMemoryEnabled = Enabled("Memory");
+        _computer.IsStorageEnabled = Enabled("Storage");
+        _computer.IsControllerEnabled = Enabled("Liquid cooling");
+    }
 
     private HardwareReply State(BackendFan[]? fans = null, SensorReading[]? sensors = null)
     {
-        ObserveControls();
         var duties = new Dictionary<string, double?>(StringComparer.Ordinal);
         var effective = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var pair in _controls)

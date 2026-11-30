@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fan noise spectra</title>
+<style>
+  :root { color-scheme: light; --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,.10);
+    --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948;
+    --r0: #86b6ef; --r1: #5598e7; --r2: #2a78d6; --r3: #1c5cab; --r4: #104281; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,.10);
+    --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #0ca30c; --c7: #9085e9; --c8: #e66767;
+    --r0: #184f95; --r1: #256abf; --r2: #3987e5; --r3: #6da7ec; --r4: #b7d3f6; } }
+  body { margin: 0; padding: 24px 16px; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0; }
+  p { color: var(--ink2); margin: 0 0 16px; max-width: 75ch; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink2); margin: 6px 0; }
+  .key { display: inline-block; width: 18px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+  .plot { position: relative; } svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+  svg:focus-visible { outline: 2px solid var(--c1); }
+  svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.15); } .tip[hidden] { display: none; }
+  .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--grid); vertical-align: top; } th { color: var(--ink2); font-weight: 600; }
+</style>
+<main>
+  <h1>Fan noise spectra</h1>
+  <p>A-weighted level per 1/24 octave from 0.5 s FFT frames, in dB relative to full scale of the recording. Compare curves with each other: the absolute level is not calibrated. All other groups stay at their idle duty.</p>
+  <div id="charts"></div>
+  <section><h2>Levels and tones</h2>
+    <p>The order is the tone divided by the rotation speed of the group being raised. A whole number that stays the same at every speed is a blade tone of that fan or one of its multiples.</p>
+    <div class="scroll"><table id="table"></table></div></section>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent), F = D.bands, NS = "http://www.w3.org/2000/svg";
+const el = (t, p, text) => { const e = document.createElement(t); if (text != null) e.textContent = text; if (p) p.append(e); return e; };
+const sv = (t, p, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.append(e); return e; };
+const hz = v => v >= 1000 ? (v / 1000).toFixed(v < 10000 ? 2 : 1) + " kHz" : Math.round(v) + " Hz";
+const W = 1060, H = 330, L = 44, R = 12, T = 10, B = 28, lo = Math.log(F[0]), hi = Math.log(F[F.length - 1]);
+const all = D.steps.flatMap(s => s.spectrum), top_ = Math.ceil(Math.max(...all) / 10) * 10, low = Math.max(Math.floor(Math.min(...all) / 10) * 10, top_ - 80);
+const X = f => L + (Math.log(f) - lo) / (hi - lo) * (W - L - R), Y = v => T + (top_ - Math.max(v, low)) / (top_ - low) * (H - T - B);
+
+function chart(title, note, series) {
+  const box = el("section", document.getElementById("charts")); el("h2", box, title); if (note) el("p", box, note).style.margin = "0";
+  const legend = el("div", box); legend.className = "legend";
+  for (const s of series) { const l = el("span", legend), k = el("span", l); k.className = "key"; k.style.borderColor = s.color; l.append(s.name); }
+  const plot = el("div", box); plot.className = "plot";
+  const g = sv("svg", plot, { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": title + ". Left and right arrow keys read values." });
+  for (let v = low; v <= top_; v += 10) { sv("line", g, { x1: L, x2: W - R, y1: Y(v), y2: Y(v), style: "stroke:var(--grid)" }); sv("text", g, { x: L - 6, y: Y(v) + 4, "text-anchor": "end" }).textContent = v; }
+  for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) if (f >= F[0] * .97 && f <= F[F.length - 1] * 1.03) {
+    sv("line", g, { x1: X(f), x2: X(f), y1: T, y2: H - B, style: "stroke:var(--grid)" });
+    sv("text", g, { x: X(f), y: H - 8, "text-anchor": f >= 20000 ? "end" : "middle" }).textContent = f >= 1000 ? f / 1000 + " kHz" : f + " Hz"; }
+  for (const s of series) sv("polyline", g, { points: F.map((f, i) => X(f).toFixed(1) + "," + Y(s.data[i]).toFixed(1)).join(" "), fill: "none", "stroke-width": s.floor ? 1.5 : 2, "stroke-linejoin": "round", style: "stroke:" + s.color });
+  const cross = sv("line", g, { y1: T, y2: H - B, style: "stroke:var(--axis)", visibility: "hidden" }), tip = el("div", plot); tip.className = "tip"; tip.hidden = true;
+  let at = Math.floor(F.length / 2);
+  const show = i => { at = Math.max(0, Math.min(F.length - 1, i)); const x = X(F[at]); cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(); el("strong", tip, hz(F[at]));
+    for (const s of series) { const r = el("div", tip), k = el("span", r); k.className = "key"; k.style.borderColor = s.color; el("strong", r, s.data[at].toFixed(1)); r.append(" " + s.name); }
+    tip.hidden = false; const p = x / W * 100; tip.style.left = p < 60 ? `calc(${p}% + 12px)` : ""; tip.style.right = p < 60 ? "" : `calc(${100 - p}% + 12px)`; };
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  g.addEventListener("pointermove", e => { const b = g.getBoundingClientRect(), q = ((e.clientX - b.left) / b.width * W - L) / (W - L - R); show(Math.round(q * (F.length - 1))); });
+  g.addEventListener("pointerleave", hide); g.addEventListener("blur", hide); g.addEventListener("focus", () => show(at));
+  g.addEventListener("keydown", e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(at + d); } });
+}
+
+const floor = D.steps.find(s => s.label === "floor"), groups = [...new Set(D.steps.filter(s => s.group).map(s => s.group))];
+const base = floor ? [{ name: "All at idle", color: "var(--muted)", data: floor.spectrum, floor: true }] : [];
+const of = g => D.steps.filter(s => s.group === g).sort((a, b) => a.rpm[g] - b.rpm[g]);
+const shown = groups.slice(0, 8);
+if (shown.length > 1) chart("Each group at its fastest step", null, [...base, ...shown.map((g, i) => { const s = of(g).at(-1); return { name: `${g} ${s.rpm[g]} RPM`, color: `var(--c${i + 1})`, data: s.spectrum }; })]);
+for (const g of groups) { const list = of(g), pick = list.length <= 5 ? list : [0, 1, 2, 3, 4].map(i => list[Math.round(i * (list.length - 1) / 4)]);
+  chart(g, pick.length < list.length ? "Five of the measured speeds. The table has all." : null,
+    [...base, ...pick.map((s, i) => ({ name: `${s.rpm[g]} RPM`, color: `var(--r${pick.length === 1 ? 2 : Math.round(i * 4 / (pick.length - 1))})`, data: s.spectrum }))]); }
+const combos = D.steps.filter(s => !s.group && s !== floor).slice(0, 8);
+if (combos.length) chart("Combinations", null, [...base, ...combos.map((s, i) => ({ name: s.label, color: `var(--c${i + 1})`, data: s.spectrum }))]);
+
+const t = document.getElementById("table"), head = el("tr", el("thead", t)), body = el("tbody", t);
+for (const h of ["Step", "RPM", "dBA", "2 to 16 kHz", "Tones"]) el("th", head, h);
+for (const s of D.steps) { const r = el("tr", body); el("td", r, s.label);
+  el("td", r, s.group ? String(s.rpm[s.group]) : Object.entries(s.rpm).map(e => e.join(" ")).join(", "));
+  el("td", r, s.dba.toFixed(1)); el("td", r, s.high.toFixed(1));
+  el("td", r, s.tones.map(x => `${x.hz} Hz (+${x.excess} dB${x.order ? ", order " + x.order : ""})`).join("; ") || "none"); }
+</script>
+</html>

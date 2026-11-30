@@ -2,6 +2,8 @@
 
   python noise.py recording.wav tune-noise-....jsonl [result.json]
 
+With result.json it also writes result.html: the spectrum of every step as charts, with a table of tones.
+
 The recording must be one uncompressed WAV covering the whole run, with automatic gain off and the phone not moved.
 Levels are A-weighted dB relative to full scale: differences are meaningful, absolute values are not.
 Needs numpy and scipy.
@@ -16,6 +18,8 @@ from scipy.io import wavfile
 HOP = 0.1            # s, one level per hop
 EDGE = 1.0           # s cut from both ends of a step
 HIGH = 2000, 16000   # Hz, the band of hiss and wind noise, reported on its own
+FRAME = 0.5          # s, FFT length of the published spectra (2 Hz lines)
+BANDS = 50 * 2 ** (np.arange(0, 208) / 24)            # Hz, 1/24 octave centres up to about 20 kHz
 
 
 def load(path):
@@ -36,60 +40,73 @@ def a_weight(f):
     return (ra * 1.2589) ** 2
 
 
-def spectrogram(x, rate):
-    """A-weighted power spectrum per hop; each row sums to the mean square of its frame."""
-    n = int(rate * HOP)
-    count = len(x) // n
+def spectrogram(x, rate, length=HOP, overlap=1):
+    """A-weighted power spectrum per frame; each row sums to the mean square of its frame."""
+    n = int(rate * length)
     window = np.hanning(n)
-    frames = x[: count * n].reshape(count, n) * window
+    frames = np.lib.stride_tricks.sliding_window_view(x, n)[:: n // overlap] * window
     power = np.abs(np.fft.rfft(frames, axis=1)) ** 2 * 2 / (n * (window**2).sum())
     f = np.fft.rfftfreq(n, 1 / rate)
     return f, power * a_weight(f)
+
+
+def fine(x, rate, a, b):
+    """Mean spectrum of the quieter three quarters of the frames between two times."""
+    f, power = spectrogram(x[int(a * rate) : int(b * rate)], rate, FRAME, 2)
+    total = power.sum(axis=1)
+    return f, power[total <= np.percentile(total, 75)].mean(axis=0)
+
+
+def bands(f, spectrum):
+    """Power per 1/24 octave; lines wider than a band are shared between bands."""
+    half, step = 2 ** (1 / 48), f[1] - f[0]
+    edges = np.append(BANDS / half, BANDS[-1] * half)
+    cumulative = np.append(0, np.cumsum(spectrum))
+    return np.diff(np.interp(edges, np.append(f - step / 2, f[-1] + step / 2), cumulative))
 
 
 def db(power):
     return 10 * np.log10(np.maximum(power, 1e-20))
 
 
-def expected(rows):
-    """Rough level over log time from the fan speeds (50 log10 of speed), used only to find the time offset."""
-    t = np.array([r["t"] for r in rows])
-    energy = sum(np.maximum([r["fans"][g]["rpm"] or 0 for r in rows], 1.0) ** 5 for g in rows[0]["fans"])
-    grid = np.arange(t[0], t[-1], HOP)
-    return grid, np.interp(grid, t, 10 * np.log10(energy))
-
-
-def correlate(level, model, low, high):
-    """Best shift (in hops) of the model inside the level track, with its correlation."""
-    best = (-2.0, 0)
+def slide(level, model):
+    """Correlation of the model with every part of the level track."""
+    parts = np.lib.stride_tricks.sliding_window_view(level, len(model))
+    parts = parts - parts.mean(axis=1, keepdims=True)
     m = model - model.mean()
-    for shift in range(max(0, low), min(len(level) - len(model), high) + 1):
-        part = level[shift : shift + len(model)]
-        part = part - part.mean()
-        scale = np.sqrt((part**2).sum() * (m**2).sum())
-        if scale > 0:
-            best = max(best, (float((part * m).sum() / scale), shift))
-    return best
+    return parts @ m / np.sqrt(np.maximum((parts**2).sum(axis=1) * (m**2).sum(), 1e-12))
 
 
 def align(level, rows):
-    """Returns a function from log time to recording time, and the correlations it is based on."""
-    grid, model = expected(rows)
-    if len(level) < len(model):
-        raise SystemExit("The recording is shorter than the run.")
-    smooth = np.convolve(level, np.ones(5) / 5, "same")      # doors and voices weigh less
-    coarse, shift = correlate(smooth, model, 0, len(smooth))
+    """Returns a function from log time to recording time, the correlations it is based on and the clock drift.
+
+    Uses only the swings of the marker group at both ends, where every other fan is steady.
+    """
     labels = [r["label"] for r in rows]
     first = next(i for i, name in enumerate(labels) if not name.startswith("sync"))
     last = len(labels) - next(i for i, name in enumerate(reversed(labels)) if not name.startswith("sync"))
-    points, quality = [], [coarse]
-    for a, b in ((rows[0]["t"], rows[first]["t"]), (rows[last]["t"], rows[-1]["t"])):
-        i, j = int((a - grid[0]) / HOP), int((b - grid[0]) / HOP)
-        q, s = correlate(smooth, model[i:j], shift + i - 50, shift + i + 50)
-        points.append(((a + b) / 2, (s - i) * HOP - grid[0]))
-        quality.append(q)
-    (t0, d0), (t1, d1) = points
-    return (lambda t: t + d0 + (d1 - d0) * (t - t0) / (t1 - t0)), quality, d1 - d0
+    t = np.array([r["t"] for r in rows])
+    speed = {g: np.maximum([r["fans"][g]["rpm"] or 0 for r in rows], 1.0) for g in rows[0]["fans"]}
+    marker = max(speed, key=lambda g: speed[g][:first].max() / speed[g][:first].min())
+
+    def model(i, j):
+        return np.interp(np.arange(t[i], t[j - 1], HOP), t, np.log10(speed[marker]))
+
+    smooth = np.convolve(level, np.ones(5) / 5, "same")      # doors and voices weigh less
+    if len(smooth) * HOP < t[-1] - t[0]:
+        raise SystemExit("The recording is shorter than the run.")
+    begin, end = slide(smooth, model(0, first)), slide(smooth, model(last, len(rows)))
+    apart, slack = int(round((t[last] - t[0]) / HOP)), int(5 / HOP)
+    best = (-3.0, 0, 0)
+    for i in range(min(len(begin), len(end) - apart + slack)):
+        low = max(0, i + apart - slack)
+        window = end[low : i + apart + slack + 1]
+        if len(window):
+            j = int(window.argmax())
+            best = max(best, (float(begin[i] + window[j]), i, low + j))
+    _, i, j = best
+    d0, d1 = i * HOP - t[0], j * HOP - t[last]
+    return (lambda x: x + d0 + (d1 - d0) * (x - t[0]) / (t[last] - t[0])), [float(begin[i]), float(end[j])], d1 - d0
 
 
 def steps(rows):
@@ -107,17 +124,24 @@ def steps(rows):
     return [s for s in out if not s["label"].startswith("sync")]
 
 
-def tones(f, spectrum, count=3):
-    """Peaks that stand at least 6 dB above their surroundings."""
+def tones(f, spectrum, rpm, count=6):
+    """Peaks that stand at least 7 dB above their surroundings, with the order of the fan speed if one fits."""
     s = db(spectrum)
     found = []
     for i in range(3, len(f) - 3):
         if 60 <= f[i] <= 16000 and s[i] == s[i - 2 : i + 3].max():
             near = np.r_[s[max(0, i - 25) : i - 2], s[i + 3 : i + 26]]
             excess = s[i] - np.median(near)
-            if excess >= 6:
+            if excess >= 7:
                 found.append((round(float(excess), 1), round(float(f[i]))))
-    return [{"hz": hz, "excess": e} for e, hz in sorted(found, reverse=True)[:count]]
+    out = []
+    for excess, hz in sorted(found, reverse=True)[:count]:
+        tone = {"hz": hz, "excess": excess}
+        order = hz * 60 / rpm if rpm else 0
+        if 1 <= round(order) <= 40 and abs(order - round(order)) <= max(0.04, 0.01 * order) and 0.01 * order < 0.25:
+            tone["order"] = round(order)
+        out.append(tone)
+    return out
 
 
 def main():
@@ -142,18 +166,30 @@ def main():
         part = level[i:j]
         quiet = part <= np.percentile(part, 75)               # drops knocks and voices
         mean = power[i:j][quiet].mean(axis=0)
+        rpm = {g: round(float(np.mean([r["fans"][g]["rpm"] or 0 for r in step["rows"]]))) for g in step["rows"][0]["fans"]}
+        group = step["label"].split(" ")[1] if step["label"].startswith("noise ") else None
+        lines, spectrum = fine(x, rate, a, b)
         entry = {
-            "label": step["label"], "dba": round(float(db(mean.sum())), 2),
+            "label": step["label"], "group": group, "dba": round(float(db(mean.sum())), 2),
             "high": round(float(db(mean[(f >= HIGH[0]) & (f <= HIGH[1])].sum())), 2),
             "spread": round(float(np.percentile(part, 90) - np.percentile(part, 10)), 2),
-            "rpm": {g: round(float(np.mean([r["fans"][g]["rpm"] or 0 for r in step["rows"]]))) for g in step["rows"][0]["fans"]},
-            "tones": tones(f, mean),
+            "rpm": rpm,
+            "tones": tones(lines, spectrum, rpm.get(group)),
+            "spectrum": [round(float(v), 1) for v in db(bands(lines, spectrum))],
         }
         result.append(entry)
         print(f"{entry['label']:<22} {entry['dba']:7.2f} dBA  high {entry['high']:7.2f}  spread {entry['spread']:4.1f}", entry["rpm"],
-              " ".join(f"{t['hz']} Hz +{t['excess']}" for t in entry["tones"]))
+              " ".join(f"{t['hz']} Hz +{t['excess']}" + (f" (x{t['order']})" if "order" in t else "") for t in entry["tones"]))
     if len(sys.argv) > 3:
-        Path(sys.argv[3]).write_text(json.dumps({"alignment": quality, "drift": drift, "clipped": clipped, "steps": result}, indent=1))
+        keep = BANDS * 2 ** (1 / 48) <= rate / 2
+        for entry in result:
+            entry["spectrum"] = [v for v, k in zip(entry["spectrum"], keep) if k]
+        data = json.dumps({"alignment": quality, "drift": drift, "clipped": clipped,
+                           "bands": [round(float(v), 2) for v in BANDS[keep]], "steps": result})
+        target = Path(sys.argv[3])
+        target.write_text(data, encoding="utf-8")
+        page = Path(__file__).with_name("spectrum.html").read_text(encoding="utf-8")
+        target.with_suffix(".html").write_text(page.replace("/*DATA*/", data.replace("<", "\\u003c")), encoding="utf-8")
 
 
 if __name__ == "__main__":

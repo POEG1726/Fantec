@@ -33,15 +33,17 @@ Fantec controls your fans from temperature curves. A small native service does t
 
 Fantec needs Windows 10 version 1809 or later, 64 bit.
 
+**Start with Windows** is off by default. After a reboot the BIOS controls the fans until you open Fantec, which starts the installed service without administrator privileges. Turn on **Start with Windows** in Settings to launch the service at boot and the tray icon at sign-in. Closing the window keeps fan control running. Choose **Quit** in the tray to return the fans to the BIOS and stop the service. Open Fantec again to resume control.
+
 To look around without touching any hardware, run `Fantec.App.exe --demo`. It uses simulated fans.
 
 ## How it works
 
 | Process | Job | Runs |
 | --- | --- | --- |
-| `Fantec.Service` | Control loop, profiles, calibration | Always |
-| `Fantec.Hardware` | Sensor and fan access through LibreHardwareMonitor | Always, started by the service |
-| `Fantec.Tray` | Tray icon and menu | While you are signed in |
+| `Fantec.Service` | Control loop, profiles, calibration | When you open Fantec, or at boot if enabled |
+| `Fantec.Hardware` | Sensor and fan access through LibreHardwareMonitor | Started by the installed service |
+| `Fantec.Tray` | Tray icon and Quit menu | When you open Fantec, or at sign-in if enabled |
 | `Fantec.App` | Window | Only while open |
 | `fantec` | CLI and MCP server | On demand |
 

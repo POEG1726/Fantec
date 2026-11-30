@@ -25,12 +25,17 @@ internal sealed class ServiceHost : IDisposable
     private readonly ControlEngine engine;
     private readonly TimeProvider clock;
     private readonly PipeSecurity security;
+    private readonly StartupReconciler? startup;
+    private readonly Func<Task>? requestWindowsStop;
     private TaskCompletionSource<SnapshotRead>? snapshotRefresh;
     private bool telemetryRequested;
 
-    public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null)
+    public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null,
+        StartupReconciler? startup = null, Func<Task>? requestWindowsStop = null)
     {
         this.options = options;
+        this.startup = startup;
+        this.requestWindowsStop = requestWindowsStop;
         security = MakeSecurity(options.UserSid);
         Directory.CreateDirectory(options.DataDirectory);
         lease = new FileStream(Path.Combine(options.DataDirectory, "service.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -40,15 +45,20 @@ internal sealed class ServiceHost : IDisposable
             clock = options.Speed == 1 ? TimeProvider.System : new SimulationClock(TimeProvider.System, options.Speed);
             if (options.Hardware)
             {
-                var startup = DocumentStore.ReadStartupDocument(options.DataDirectory) ?? new Document();
-                created = HardwareProcessBackend.Start(true, options.DataDirectory, HardwarePollingPolicy.For(startup, fullRate: true),
-                    HardwarePollingPolicy.RetainControls(startup), clock);
+                var document = DocumentStore.ReadStartupDocument(options.DataDirectory) ?? new Document();
+                created = HardwareProcessBackend.Start(true, options.DataDirectory, HardwarePollingPolicy.For(document, fullRate: true),
+                    HardwarePollingPolicy.RetainControls(document), clock);
             }
             else created = simulationBackend ?? new SimulatorBackend(clock);
             backend = created;
             var seed = backend is SimulatorBackend simulator ? simulator.CreateDocument(options.Demo) : new Document();
             engine = new ControlEngine(backend, options.DataDirectory, seed, clock, ProcessRunning);
-            engine.DocumentChanged += doc => Broadcast("documentChanged", doc);
+            startup?.Update(engine.Document.Settings.StartWithWindows);
+            engine.DocumentChanged += doc =>
+            {
+                startup?.Update(doc.Settings.StartWithWindows);
+                Broadcast("documentChanged", doc);
+            };
             engine.SnapshotReceived += snapshot => Broadcast("snapshot", snapshot);
             engine.EventLogged += entry => Broadcast("eventLogged", entry);
         }
@@ -97,6 +107,7 @@ internal sealed class ServiceHost : IDisposable
 
     public async Task RunAsync()
     {
+        var reconcile = startup?.RunInBackground();
         var ticks = TickAsync();
         var accept = AcceptAsync();
         var signal = externalFailure.Task;
@@ -131,6 +142,8 @@ internal sealed class ServiceHost : IDisposable
         lock (gate) connections = sessions.Select(x => x.Completion).ToArray();
         try { await Task.WhenAll(connections).ConfigureAwait(false); }
         catch (Exception ex) { failure ??= ex; }
+        startup?.Complete();
+        if (reconcile is not null) await reconcile.ConfigureAwait(false);
         if (failure is not null) ExceptionDispatchInfo.Throw(failure);
     }
 
@@ -259,8 +272,18 @@ internal sealed class ServiceHost : IDisposable
                 await foreach (var packet in session.Messages.Reader.ReadAllAsync(ct).ConfigureAwait(false))
                 {
                     var text = JsonSerializer.Serialize(packet.Message, FantecJsonContext.Type<PipeMessage>());
-                    await writer.WriteLineAsync(text.AsMemory(), ct).ConfigureAwait(false);
-                    if (packet.Shutdown) Stop();
+                    if (!packet.Shutdown)
+                    {
+                        await writer.WriteLineAsync(text.AsMemory(), ct).ConfigureAwait(false);
+                        continue;
+                    }
+                    try
+                    {
+                        if (requestWindowsStop is not null) await requestWindowsStop().ConfigureAwait(false);
+                        await writer.WriteLineAsync(text.AsMemory(), ct).ConfigureAwait(false);
+                    }
+                    finally { Stop(); }
+                    return;
                 }
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }

@@ -63,6 +63,14 @@ function Test-OwnedService {
     return $true
 }
 
+function Get-ServiceRegistrationArguments([bool]$Existing, [string]$Image) {
+    $verb = if ($Existing) { 'config' } else { 'create' }
+    $registration = @($verb, 'Fantec', 'type=', 'own', 'obj=', 'LocalSystem',
+        'displayname=', 'Fantec fan control', 'binpath=', $Image)
+    if (!$Existing) { $registration += @('start=', 'demand') }
+    return $registration
+}
+
 function Stop-OwnedService {
     if (!(Test-OwnedService)) { return }
     $service = Get-Service -Name Fantec
@@ -164,6 +172,8 @@ function Add-NativeMethods {
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace Fantec.Setup
 {
@@ -180,8 +190,11 @@ namespace Fantec.Setup
         private static extern IntPtr OpenSCManager(string machine, string database, uint access);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr OpenService(IntPtr manager, string service, uint access);
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool ChangeServiceConfig2(IntPtr service, int infoLevel, ref int enabled);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool QueryServiceObjectSecurity(IntPtr service, uint information,
+            [Out] byte[] descriptor, int size, out int needed);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool SetServiceObjectSecurity(IntPtr service, uint information, byte[] descriptor);
         [DllImport("advapi32.dll")] private static extern bool CloseServiceHandle(IntPtr handle);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(
@@ -214,23 +227,54 @@ namespace Fantec.Setup
             SendMessageTimeout(new IntPtr(0xFFFF), 0x001A, UIntPtr.Zero, "Environment", 2, 3000, out result);
         }
 
-        public static void ClearDelayedStart()
+        public static void GrantInteractiveServiceStart()
         {
+            const uint daclInformation = 0x4;
             var manager = OpenSCManager(null, null, 1); // SC_MANAGER_CONNECT
             if (manager == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
             try
             {
-                var service = OpenService(manager, "Fantec", 2); // SERVICE_CHANGE_CONFIG
+                var service = OpenService(manager, "Fantec", 0x20000 | 0x40000); // READ_CONTROL | WRITE_DAC
                 if (service == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
                 try
                 {
-                    int enabled = 0;
-                    if (!ChangeServiceConfig2(service, 3, ref enabled)) // SERVICE_CONFIG_DELAYED_AUTO_START_INFO
-                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    int needed;
+                    if (!QueryServiceObjectSecurity(service, daclInformation, null, 0, out needed))
+                    {
+                        var error = Marshal.GetLastWin32Error();
+                        if (error != 122) throw new Win32Exception(error); // ERROR_INSUFFICIENT_BUFFER
+                    }
+                    var original = new byte[needed];
+                    if (!QueryServiceObjectSecurity(service, daclInformation, original, original.Length, out needed))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not read the Fantec service permissions.");
+                    var updated = WithInteractiveServiceStart(original);
+                    if (!SetServiceObjectSecurity(service, daclInformation, updated))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not set the Fantec service permissions.");
                 }
                 finally { CloseServiceHandle(service); }
             }
             finally { CloseServiceHandle(manager); }
+        }
+
+        public static byte[] WithInteractiveServiceStart(byte[] original)
+        {
+            var descriptor = new RawSecurityDescriptor(original, 0);
+            var dacl = descriptor.DiscretionaryAcl;
+            if (dacl == null) throw new InvalidOperationException("The Fantec service has no discretionary access list.");
+            var interactive = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
+            for (int i = dacl.Count - 1; i >= 0; i--)
+            {
+                var ace = dacl[i] as QualifiedAce;
+                if (ace != null && ace.AceQualifier == AceQualifier.AccessAllowed && ace.SecurityIdentifier.Equals(interactive))
+                    dacl.RemoveAce(i);
+            }
+            int index = 0;
+            while (index < dacl.Count && !dacl[index].IsInherited) index++;
+            dacl.InsertAce(index, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed,
+                0x10 | 0x4, interactive, false, null)); // SERVICE_START | SERVICE_QUERY_STATUS
+            var updated = new byte[descriptor.BinaryLength];
+            descriptor.GetBinaryForm(updated, 0);
+            return updated;
         }
     }
 }
@@ -305,16 +349,13 @@ try {
             $directory = Get-Item -LiteralPath $data -Force
             if ($directory -isnot [IO.DirectoryInfo]) { throw 'The Fantec settings path must be a directory.' }
             Set-DataPermissions $directory
-            $verb = if (Test-OwnedService) { 'config' } else { 'create' }
             $image = '"' + $serviceExe + '" --service --hardware --user-sid S-1-5-4'
-            Invoke-ServiceControl @($verb, 'Fantec', 'type=', 'own', 'start=', 'auto', 'obj=', 'LocalSystem',
-                'displayname=', 'Fantec fan control', 'binpath=', $image)
+            Invoke-ServiceControl (Get-ServiceRegistrationArguments (Test-OwnedService) $image)
             Add-NativeMethods
-            [Fantec.Setup.NativeMethods]::ClearDelayedStart()
+            [Fantec.Setup.NativeMethods]::GrantInteractiveServiceStart()
             Invoke-ServiceControl @('description', 'Fantec', 'Controls fans and publishes live sensor readings.')
             Invoke-ServiceControl @('failure', 'Fantec', 'reset=', '86400', 'actions=', 'restart/5000/restart/5000/restart/30000')
             Invoke-ServiceControl @('failureflag', 'Fantec', '1')
-            Set-ItemProperty -LiteralPath $runKey -Name Fantec -Value ('"' + $trayExe + '" --autostart') -Type String
             $startAttempt = [DateTime]::UtcNow
             try {
                 Start-OwnedService

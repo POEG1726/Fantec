@@ -90,9 +90,10 @@ public sealed partial class SettingsView : UserControl
         })));
 
         var start = Section("Startup");
-        start.Children.Add(FormRow.Note("Fan control runs as a service and starts with Windows. These settings only affect what you see."));
-        start.Children.Add(FormRow.Toggle("Tray icon at sign-in", s.StartWithWindows, v => Save(x => x with { StartWithWindows = v })));
-        start.Children.Add(FormRow.Toggle("Open the window at sign-in", !s.StartMinimized, v => Save(x => x with { StartMinimized = !v })));
+        start.Children.Add(FormRow.Note("When this is off, the BIOS controls the fans after a restart until you open Fantec."));
+        start.Children.Add(FormRow.Toggle("Start with Windows", s.StartWithWindows, v => SaveAndRebuild(x => x with { StartWithWindows = v })));
+        if (s.StartWithWindows)
+            start.Children.Add(FormRow.Toggle("Open the window at sign-in", !s.StartMinimized, v => Save(x => x with { StartMinimized = !v })));
         start.Children.Add(FormRow.Number("Startup delay s", s.StartupDelaySeconds, 0, 300, 1, v => Save(x => x with { StartupDelaySeconds = (int)v })));
         start.Children.Add(FormRow.Toggle("Restore unsaved changes after a restart", s.RestoreDraftOnStart, v => Save(x => x with { RestoreDraftOnStart = v })));
 

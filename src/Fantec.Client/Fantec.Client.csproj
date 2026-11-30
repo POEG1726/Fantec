@@ -2,8 +2,10 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Fantec.Backend.Tests" />
     <ProjectReference Include="../Fantec.Contracts/Fantec.Contracts.csproj" />
   </ItemGroup>
 </Project>

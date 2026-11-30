@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.ServiceProcess;
@@ -68,6 +69,8 @@ internal static class Program
     private sealed class WindowsService : ServiceBase
     {
         private readonly ServiceOptions options;
+        private readonly TaskCompletionSource stopPending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int pipeStopRequested;
         private ServiceHost? host;
         private Task? run;
 
@@ -85,7 +88,9 @@ internal static class Program
         {
             try
             {
-                host = new ServiceHost(options);
+                var startup = StartupReconciler.AppliesTo(options)
+                    ? new StartupReconciler(new WindowsStartup(AppContext.BaseDirectory), ReportWarning) : null;
+                host = new ServiceHost(options, startup: startup, requestWindowsStop: RequestPipeStop);
                 run = host.RunAsync();
                 if (run.IsCompleted) run.GetAwaiter().GetResult();
                 _ = ObserveAsync(run);
@@ -115,7 +120,35 @@ internal static class Program
             if (Volatile.Read(ref host) is not null) Stop();
         }
 
-        protected override void OnStop() => CloseHost(waitForRun: true);
+        private Task RequestPipeStop()
+        {
+            if (Interlocked.Exchange(ref pipeStopRequested, 1) == 0)
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        // The pipe can accept a request during OnStart. Let ServiceBase publish RUNNING before Stop.
+                        if (!stopPending.Task.IsCompleted)
+                        {
+                            using var controller = new ServiceController(ServiceName);
+                            if (controller.Status == ServiceControllerStatus.StartPending)
+                                controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+                            Stop();
+                        }
+                    }
+                    catch (Exception error) { ReportWarning($"Could not prepare the Fantec service stop. {error.Message}"); }
+                    finally { stopPending.TrySetResult(); }
+                });
+            return stopPending.Task;
+        }
+
+        protected override void OnStop()
+        {
+            // ServiceBase has reported STOP_PENDING. Let the pipe send its reply before ending the host.
+            stopPending.TrySetResult();
+            CloseHost(waitForRun: true, requestStop: Volatile.Read(ref pipeStopRequested) == 0);
+        }
+
         protected override void OnShutdown() => CloseHost(waitForRun: true);
 
         protected override bool OnPowerEvent(PowerBroadcastStatus powerStatus)
@@ -125,13 +158,13 @@ internal static class Program
             return true;
         }
 
-        private bool CloseHost(bool waitForRun)
+        private bool CloseHost(bool waitForRun, bool requestStop = true)
         {
             var current = Interlocked.Exchange(ref host, null);
             if (current is null) return false;
             try
             {
-                current.Stop();
+                if (requestStop) current.Stop();
                 if (waitForRun) run?.GetAwaiter().GetResult();
             }
             catch (Exception ex) { RecordFailure(ex); }
@@ -144,6 +177,12 @@ internal static class Program
         }
 
         private int failureReported;
+
+        private void ReportWarning(string message)
+        {
+            try { System.Diagnostics.EventLog.WriteEntry("Application", message, EventLogEntryType.Warning); }
+            catch (Exception) { ServiceErrorLog.Write(options.DataDirectory, new InvalidOperationException($"Warning: {message}")); }
+        }
 
         private void RecordFailure(Exception error)
         {

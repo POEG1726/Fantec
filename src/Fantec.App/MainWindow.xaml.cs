@@ -1,6 +1,7 @@
 using Fantec.App.Services;
 using Fantec.App.ViewModels;
 using Fantec.App.Views;
+using Fantec.Client;
 using Fantec.Contracts;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -63,10 +64,22 @@ public sealed partial class MainWindow : Window
             Root.KeyboardAccelerators.Add(key);
         }
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        Root.Loaded += async (_, _) => await _session.StartAsync();
+        Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.ActualThemeChanged += (_, _) => Theming.ApplyCaption(AppWindow, Root.ActualTheme);
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);
+    }
+
+    private async Task StartServiceAsync()
+    {
+        if (!ClientFactory.UsesInstalledService) return;
+        ConnectionBar.Message = await Task.Run(LocalService.TryStart) switch
+        {
+            ServiceStartResult.NotInstalled => "The Fantec service is not installed. Run the Fantec setup again.",
+            ServiceStartResult.Denied => "Windows did not allow Fantec to start its service. Run the Fantec setup again.",
+            ServiceStartResult.Failed => "The Fantec service could not start. Restart the PC or run the Fantec setup again.",
+            _ => "Waiting for the Fantec service.",
+        };
     }
 
     private double Scale()
@@ -99,7 +112,7 @@ public sealed partial class MainWindow : Window
         {
             _trayChecked = true;
             var tray = Path.Combine(AppContext.BaseDirectory, "Fantec.Tray.exe");
-            if (d.Settings.StartWithWindows && File.Exists(tray)) System.Diagnostics.Process.Start(tray)?.Dispose();      // it exits by itself when one already runs
+            if (File.Exists(tray)) System.Diagnostics.Process.Start(tray)?.Dispose();      // it exits by itself when one already runs
         }
         if (!d.Settings.SetupCompleted && !_setupShown && _session.Connected)
         {

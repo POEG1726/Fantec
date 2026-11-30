@@ -78,14 +78,17 @@ public sealed class ControlEngine
             calibration.Tick(elapsed);
             if (!calibration.IsRunning)
             {
-                if (calibration.Succeeded)
+                if (calibration.Results.Count != 0)
                 {
                     Store.Edit(doc => doc with { Fans = doc.Fans.Select(fan => calibration.Results.TryGetValue(fan.Id, out var result)
                         ? fan with { Calibration = result, StartDuty = result.StartDuty, StopDuty = result.StopDuty } : fan).ToArray() });
                     Log(EventLevel.Info, "Fan calibration completed.");
                 }
-                else Log(EventLevel.Warning, calibration.Progress.Fans.Select(x => x.Error).FirstOrDefault(x => x is not null)
-                    ?? "Fan calibration failed. Previous control was restored.");
+                if (calibration.Error is { } error)
+                    Log(EventLevel.Warning, error);
+                else
+                    foreach (var fan in calibration.Progress.Fans.Where(fan => fan.Error is not null))
+                        Log(EventLevel.Warning, fan.Error!, fan.FanId);
             }
         }
         if (pairing?.IsRunning == true)

@@ -35,6 +35,7 @@ internal sealed class AssistedOutput
     public bool HasFeedback => _hasFeedback;
     public bool TracksPhysicalRamp => _hasFeedback && _rate is <= 20;
     public bool ReservesHighDuty => Command >= HighDuty || _actual >= HighDuty || _highHold > 0;
+    public bool OutputIsHigh => _actual >= HighDuty || Original >= HighDuty;
     public bool TimedOut => _hasFeedback && _secondsSinceCommand >= _latestArrival;
     public double StepEstimate => 3.5 + (TracksPhysicalRamp && _rate is double rate ? _delay + 10 / rate : 0);
 

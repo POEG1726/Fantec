@@ -6,6 +6,7 @@ namespace Fantec.Hardware;
 internal sealed class LhmPolling(TimeProvider clock, HardwarePollSettings settings)
 {
     private readonly Dictionary<string, long> lastUpdate = new(StringComparer.Ordinal);
+    private readonly ControlPolling controls = new(clock);
 
     public HardwarePollSettings Settings { get; private set; } = settings;
 
@@ -28,7 +29,9 @@ internal sealed class LhmPolling(TimeProvider clock, HardwarePollSettings settin
         computer.IsControllerEnabled = Enabled("Liquid cooling");
     }
 
-    public bool ShouldUpdate(IHardware hardware, bool force, IEnumerable<string> activeControlIds)
+    public void ObserveControls(IEnumerable<string> active) => controls.Observe(active);
+
+    public bool ShouldUpdate(IHardware hardware, bool force)
     {
         var id = hardware.Identifier.ToString();
         var now = clock.GetTimestamp();
@@ -44,7 +47,7 @@ internal sealed class LhmPolling(TimeProvider clock, HardwarePollSettings settin
             {
                 var prefix = id + "/";
                 if (!needed.Any(sensor => sensor.StartsWith(prefix, StringComparison.Ordinal)) &&
-                    !activeControlIds.Any(control => control.StartsWith(prefix, StringComparison.Ordinal)))
+                    !controls.NeedsFastPolling(prefix))
                     return false;
             }
         }

@@ -37,7 +37,7 @@ public sealed class SensorNamesTests
     public void CapturedLiveStorageChannelsGetUniqueLabelsInStableDriveOrder()
     {
         // The captured sensor list gives IDs and channel names. Model names are test inputs.
-        StorageTemperatureSensor[] sensors =
+        HardwareSensorLabel[] sensors =
         [
             new("/nvme/3/temperature/0", "/nvme/3", "Example NVMe", "Composite Temperature"),
             new("/nvme/0/temperature/0", "/nvme/0", "Samsung SSD 990 PRO 2TB", "Composite Temperature"),
@@ -49,8 +49,8 @@ public sealed class SensorNamesTests
             new("/nvme/1/temperature/2", "/nvme/1", "Example Other NVMe", "Temperature #2")
         ];
 
-        var names = SensorNames.FormatStorageNames(sensors);
-        var reversed = SensorNames.FormatStorageNames(sensors.Reverse());
+        var names = SensorNames.FormatHardwareNames(sensors.Select(sensor => sensor with { Storage = true }));
+        var reversed = SensorNames.FormatHardwareNames(sensors.Reverse().Select(sensor => sensor with { Storage = true }));
         Assert.Equal(names.OrderBy(pair => pair.Key), reversed.OrderBy(pair => pair.Key));
         Assert.Equal("Samsung SSD 990 PRO 2TB: Composite", names["/nvme/0/temperature/0"]);
         Assert.Equal("Example Other NVMe: Composite", names["/nvme/1/temperature/0"]);
@@ -66,7 +66,7 @@ public sealed class SensorNamesTests
     [Fact]
     public void IdenticalModelsQualifyRepeatedChannelsAndLeaveUniqueChannelsUnchanged()
     {
-        var names = SensorNames.FormatStorageNames([
+        var names = SensorNames.FormatHardwareNames([
             new("second-1", "second", "Same NVMe", "Temperature #1"),
             new("first-1", "first", "Same NVMe", "Temperature #1"),
             new("first-2", "first", "Same NVMe", "Temperature #2")
@@ -81,8 +81,22 @@ public sealed class SensorNamesTests
     public void UsesHardwareIdForAnUnnamedDevice()
     {
         const string sensorId = "/nvme/0/temperature/0";
-        var names = SensorNames.FormatStorageNames([new(sensorId, "/nvme/0", " ", "Composite Temperature")]);
+        var names = SensorNames.FormatHardwareNames([new(sensorId, "/nvme/0", " ", "Composite Temperature", Storage: true)]);
 
         Assert.Equal("/nvme/0: Composite", names[sensorId]);
+    }
+
+    [Fact]
+    public void QualifiesRepeatedGpuCoreLabelsAndPreservesOtherLabels()
+    {
+        var names = SensorNames.FormatHardwareNames([
+            new("amd", "/gpu-amd/0", "Radeon", "GPU Core"),
+            new("nvidia", "/gpu-nvidia/0", "GeForce", "GPU Core"),
+            new("memory", "/gpu-nvidia/0", "GeForce", "GPU Memory Junction")
+        ]);
+
+        Assert.Equal("Radeon: GPU Core", names["amd"]);
+        Assert.Equal("GeForce: GPU Core", names["nvidia"]);
+        Assert.Equal("GPU Memory Junction", names["memory"]);
     }
 }

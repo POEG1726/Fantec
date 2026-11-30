@@ -91,10 +91,9 @@ internal sealed class LhmBackend : IDisposable
             if (_suspended)
                 return State(fans: _fanDescriptions, sensors: []);
             var parts = Flatten(_computer.Hardware).Where(Include).ToArray();
-            var active = _owned.Keys.Concat(_nct.Values.Where(session => session.AppliedDuty is not null)
-                .Select(session => session.Id)).ToArray();
+            ObserveControls();
             foreach (var part in parts)
-                if (_polling.ShouldUpdate(part, force, active))
+                if (_polling.ShouldUpdate(part, force))
                     part.Update();
             DiscoverNctDevices(parts);
             var sensors = parts.Where(part => !IsDisabled(part, _polling.Settings)).SelectMany(part => part.Sensors)
@@ -127,15 +126,14 @@ internal sealed class LhmBackend : IDisposable
             var liveSensors = sensors.Where(sensor => sensor.SensorType == SensorType.Fan ||
                     sensor.SensorType == SensorType.Temperature && !SensorNames.IsTemperatureMetadata(sensor.Name,
                         sensor.Hardware is StorageDevice disk && disk.Storage.BusType == StorageBusType.Nvme)).ToArray();
-            var storage = SensorNames.FormatStorageNames(liveSensors.Where(sensor =>
-                    sensor.SensorType == SensorType.Temperature && sensor.Hardware is StorageDevice)
-                .Select(sensor => new StorageTemperatureSensor(Id(sensor), sensor.Hardware.Identifier.ToString(),
-                    sensor.Hardware.Name, sensor.Name)));
+            var names = SensorNames.FormatHardwareNames(liveSensors.Select(sensor => new HardwareSensorLabel(
+                Id(sensor), sensor.Hardware.Identifier.ToString(), sensor.Hardware.Name, sensor.Name,
+                sensor.SensorType == SensorType.Temperature && sensor.Hardware is StorageDevice)));
             var readings = liveSensors
                 .Select(sensor => new SensorReading
                 {
                     Id = Id(sensor),
-                    Name = storage.GetValueOrDefault(Id(sensor), sensor.Name),
+                    Name = names[Id(sensor)],
                     Group = Group(sensor.Hardware),
                     Kind = sensor.SensorType == SensorType.Fan ? SensorKind.FanSpeed : SensorKind.Temperature,
                     Value = Finite(sensor.Value)
@@ -369,8 +367,12 @@ internal sealed class LhmBackend : IDisposable
 
     private static bool IsUsb(StorageDevice disk) => disk.Storage.IsUsbConnected;
 
+    private void ObserveControls() => _polling.ObserveControls(_owned.Keys.Concat(
+        _journal?.Pending.Select(entry => entry.FanId) ?? []));
+
     private HardwareReply State(BackendFan[]? fans = null, SensorReading[]? sensors = null)
     {
+        ObserveControls();
         var duties = new Dictionary<string, double?>(StringComparer.Ordinal);
         var effective = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var pair in _controls)

@@ -104,7 +104,11 @@ Goal: as fast as possible while accurate, never all fans loud at once.
   output ramp can receive the new target in one command and use their own ramp. The simulator includes direct headers
   and headers with a 4.5-second command delay and a 5 percentage-point-per-second ramp. Wait budgets account for this
   delay and travel time. Backends without duty readback continue to sample against the command.
-- Use the median of at least three fresh tach readings per point. Repeat once when their spread exceeds 3 %.
+- Use the median of at least three fresh tach readings per point. Repeat once when their spread exceeds 3 % away from
+  the start or stop bracket. In the bracket, pulsing counts as zero steady RPM and the lowest steady point defines the
+  threshold. Refinement allows about 30 seconds of extra sampling beyond its normal settling windows per fan.
+  An individual measurement failure restores that fan and lets the others continue. A batch interrupted by a safety
+  guard restores all outputs without committing any results.
   The simulator refreshes once per second and reports integer RPM from two pulses per revolution, using a 1 MHz
   timer and small seeded timing jitter.
 - Pump protection follows the assigned role. Pump duty stays at or above the configured floor (60 % by default).

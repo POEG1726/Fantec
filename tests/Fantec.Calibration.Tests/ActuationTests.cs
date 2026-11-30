@@ -166,6 +166,83 @@ public sealed class ActuationTests(ITestOutputHelper output)
         Assert.Null(backend.GetDuty("cpu"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PulsingNearThresholdRecordsTheFirstSteadyDutyWithinTheTimeBudget(bool slow)
+    {
+        SimulatedFanSpec LowThreshold(SimulatedFanSpec spec) => spec with
+        {
+            StartDuty = 8, StopDuty = 8, MinRpm = 548, Inertia = .12,
+            OutputDelaySeconds = slow ? 4.5 : 0, OutputRampPercentPerSecond = slow ? 5 : null
+        };
+        var reference = new SimulatorBackend(configureFan: LowThreshold);
+        var pulsing = new SimulatorBackend(configureFan: spec => LowThreshold(spec) with { PulseFromDuty = 4 });
+        var baseline = new BatchCalibration(reference, Paired(reference, 1), new Settings(), TimeProvider.System);
+        var operation = new BatchCalibration(pulsing, Paired(pulsing, 1), new Settings(), TimeProvider.System);
+        var before = Run(reference, baseline.Tick, () => baseline.IsRunning, 390);
+        var after = Run(pulsing, operation.Tick, () => operation.IsRunning, 390);
+
+        Assert.True(baseline.Succeeded, baseline.Progress.Fans[0].Error);
+        Assert.True(operation.Succeeded, operation.Progress.Fans[0].Error);
+        var result = operation.Results["cpu"];
+        Assert.Equal(8, result.StartDuty);
+        Assert.Equal(8, result.StopDuty);
+        Assert.Contains(result.Rising, point => point.Duty == 6 && point.Rpm == 0);
+        Assert.Contains(result.Falling, point => point.Duty == 6 && point.Rpm == 0);
+        Assert.True(after <= before + 30);
+        Assert.Null(pulsing.GetDuty("cpu"));
+        output.WriteLine($"{(slow ? "Slow" : "Direct")} low-threshold header: {before:0.##} s steady, {after:0.##} s pulsing.");
+    }
+
+    [Fact]
+    public void OneUnstableFanIsRestoredAndDoesNotDiscardTheOtherResults()
+    {
+        var simulator = new SimulatorBackend();
+        using var backend = new ReportingBackend(simulator, duty => duty, reading => reading.Id == "rpm.gpu1" &&
+            simulator.GetEffectiveDuty("gpu1") >= 90
+            ? reading with { Value = 600 + simulator.TachometerSequence * 50 }
+            : reading);
+        backend.SetDuty("gpu1", 48);
+        var operation = new BatchCalibration(backend, Paired(simulator, 3), new Settings(), TimeProvider.System);
+
+        Run(backend, operation.Tick, () => !operation.Progress.Fans.Any(fan => fan.FanId == "gpu1" && fan.Error is not null), 100);
+        Assert.True(operation.IsRunning);
+        Assert.Equal(48, backend.GetDuty("gpu1"));
+        Run(backend, operation.Tick, () => operation.IsRunning, 140);
+
+        Assert.True(operation.Succeeded);
+        Assert.Equal(new[] { "cpu", "pump" }, operation.Results.Keys.Order());
+        var failed = Assert.Single(operation.Progress.Fans, fan => fan.Phase == CalibrationPhase.Failed);
+        Assert.Equal("gpu1", failed.FanId);
+        Assert.Contains("did not reach stable RPM", failed.Error);
+        Assert.All(operation.Progress.Fans.Where(fan => fan.FanId != "gpu1"), fan =>
+        {
+            Assert.Equal(CalibrationPhase.Done, fan.Phase);
+            Assert.Null(fan.Error);
+        });
+        Assert.Equal(48, backend.GetDuty("gpu1"));
+    }
+
+    [Fact]
+    public void TachLossStillAbortsTheBatchAfterOneFanFinishes()
+    {
+        var backend = new SimulatorBackend();
+        var fans = Paired(backend, 3);
+        var operation = new BatchCalibration(backend, fans, new Settings(), TimeProvider.System);
+        Run(backend, operation.Tick, () => operation.IsRunning &&
+            operation.Progress.Fans.All(fan => fan.Phase != CalibrationPhase.Done), 120);
+        Assert.True(operation.IsRunning);
+        Assert.Contains(operation.Progress.Fans, fan => fan.Phase == CalibrationPhase.Done);
+
+        backend.SetSensorDropout("rpm.cpu", true);
+        Run(backend, operation.Tick, () => operation.IsRunning, 4);
+        Assert.False(operation.IsRunning);
+        Assert.Empty(operation.Results);
+        Assert.Contains("Tachometer signal lost", operation.Error);
+        Assert.All(fans, fan => Assert.Null(backend.GetDuty(fan.Id)));
+    }
+
     private static SimulatedFanSpec Slow(SimulatedFanSpec spec) => spec with { OutputDelaySeconds = 4.5, OutputRampPercentPerSecond = 5 };
 
     private static Fan[] Paired(SimulatorBackend backend, int count) => backend.CreateDocument().Fans.Take(count)

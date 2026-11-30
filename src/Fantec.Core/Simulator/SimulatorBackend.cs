@@ -5,7 +5,7 @@ namespace Fantec.Core;
 public sealed record SimulatedFanSpec(
     string Id, string Name, FanRole Role, string? SpeedSensorId,
     double StartDuty, double StopDuty, double MinRpm, double MaxRpm, double Exponent, double Inertia,
-    double OutputDelaySeconds = 0, double? OutputRampPercentPerSecond = null)
+    double OutputDelaySeconds = 0, double? OutputRampPercentPerSecond = null, double? PulseFromDuty = null)
 {
     public double SteadyRpm(double duty, bool rising) =>
         duty < (rising ? StartDuty : StopDuty) ? 0 : RunningRpm(duty);
@@ -292,8 +292,9 @@ public sealed class SimulatorBackend : IControlBackend
         {
             AdvanceDuty(fan, step);
             var duty = fan.ActualDuty;
-            fan.Spinning = !fan.Stalled && fan.Spec.SpeedSensorId is not null &&
-                duty >= (fan.Spinning ? fan.Spec.StopDuty : fan.Spec.StartDuty);
+            var runs = fan.Spec.PulseFromDuty is { } from && duty >= from && duty < fan.Spec.StartDuty
+                ? _seconds % 2 < 1 : duty >= (fan.Spinning ? fan.Spec.StopDuty : fan.Spec.StartDuty);
+            fan.Spinning = !fan.Stalled && fan.Spec.SpeedSensorId is not null && runs;
             var target = fan.Spinning ? fan.Spec.RunningRpm(duty) : 0;
             var priorRpm = fan.Rpm;
             fan.Rpm = Approach(fan.Rpm, target, fan.Spec.Inertia, step);

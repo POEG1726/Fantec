@@ -63,6 +63,7 @@ public sealed class BatchCalibration
 
     public bool IsRunning => _terminalPhase is null;
     public bool Succeeded => _terminalPhase == CalibrationPhase.Done;
+    public string? Error => _error;
     public IReadOnlyDictionary<string, Calibration> Results { get; private set; } = new Dictionary<string, Calibration>();
 
     public CalibrationProgress Progress
@@ -79,11 +80,12 @@ public sealed class BatchCalibration
                 Fans = _tracks.Select(track => new CalibrationFanProgress
                 {
                     FanId = track.Fan.Id,
-                    Phase = _terminalPhase ?? track.Phase(coarseStep),
+                    Phase = _terminalPhase is CalibrationPhase.Failed or CalibrationPhase.Cancelled
+                        ? _terminalPhase.Value : track.Phase(coarseStep),
                     Duty = track.Output.Duty,
                     Rpm = track.Rpm,
                     Percent = 100 * track.FractionComplete,
-                    Error = _error
+                    Error = _error ?? track.Error
                 }).ToArray()
             };
         }
@@ -145,7 +147,7 @@ public sealed class BatchCalibration
             if (!_ownsSweep)
             {
                 foreach (var track in _tracks)
-                    track.Output.Set(track.Duty);
+                    SetDuty(track, track.Duty);
                 _ownsSweep = true;
             }
 
@@ -154,8 +156,12 @@ public sealed class BatchCalibration
                 var failure = track.Observe(tachometers[track.Fan.SpeedSensorId!], sampleSeconds, coarseStep);
                 if (failure is not null)
                 {
-                    Finish(CalibrationPhase.Failed, failure);
-                    return;
+                    if (track.IsCpuCooler && track.FailedToSpin)
+                    {
+                        Finish(CalibrationPhase.Failed, failure);
+                        return;
+                    }
+                    FailTrack(track, failure);
                 }
             }
 
@@ -163,7 +169,7 @@ public sealed class BatchCalibration
                 _tracks.Any(track => track.IsCpuCooler && track.RequestedDuty(CurrentCoarseStep()) < track.CpuSafeDuty))
                 Finish(CalibrationPhase.Failed, $"CPU cooler '{stoppedCpuCoolers[0].DisplayName}' outside this calibration is stopped.");
             else if (_tracks.All(track => track.Complete))
-                Finish(CalibrationPhase.Done);
+                Finish(_tracks.All(track => track.Error is not null) ? CalibrationPhase.Failed : CalibrationPhase.Done);
             else
                 UpdateDuties(seconds * RampRate, CurrentCoarseStep(), stoppedCpuCoolers);
         }
@@ -177,12 +183,25 @@ public sealed class BatchCalibration
 
     private int? CurrentCoarseStep() => _synchronizeCoarseSweep ? _tracks.Min(track => track.CoarseStep) : null;
 
+    private void FailTrack(Track track, string error)
+    {
+        track.Error = error;
+        if (AssistedSafety.Restore(_backend, [(track.Fan, track.Original)]) is { } restoreError)
+            throw new FanControlException($"{error} {restoreError}");
+    }
+
+    private void SetDuty(Track track, double duty)
+    {
+        try { track.Output.Set(duty); }
+        catch (FanControlException error) { FailTrack(track, $"Could not set calibration duty for '{track.Fan.DisplayName}'. {error.Message}"); }
+    }
+
     private void UpdateDuties(double maxChange, int? coarseStep, Fan[] stoppedCpuCoolers)
     {
-        if (_cpuLowTrack is { } prior && prior.Output.Duty >= prior.CpuSafeDuty && prior.Output.ReachedCommand && prior.Rpm > 0 &&
-            prior.RequestedDuty(coarseStep) >= prior.CpuSafeDuty)
+        if (_cpuLowTrack is { } prior && prior.Rpm > 0 && (prior.Error is not null ||
+            prior.Output.ReachedCommand && prior.Output.Duty >= prior.CpuSafeDuty && prior.RequestedDuty(coarseStep) >= prior.CpuSafeDuty))
             _cpuLowTrack = null;
-        _cpuLowTrack ??= _tracks.LastOrDefault(track => track.IsCpuCooler && track.RequestedDuty(coarseStep) < track.CpuSafeDuty &&
+        _cpuLowTrack ??= _tracks.LastOrDefault(track => track.Error is null && track.IsCpuCooler && track.RequestedDuty(coarseStep) < track.CpuSafeDuty &&
             (stoppedCpuCoolers.Length == 0 || stoppedCpuCoolers[0].Id == track.Fan.Id));
 
         double Target(Track track)
@@ -191,16 +210,18 @@ public sealed class BatchCalibration
             return track.IsCpuCooler && track != _cpuLowTrack ? Math.Max(requested, track.CpuSafeDuty) : requested;
         }
 
-        foreach (var track in _tracks.OrderBy(track => track.IsCpuCooler))
+        foreach (var track in _tracks.Where(track => track.Error is null).OrderBy(track => track.IsCpuCooler))
         {
             var target = Target(track);
             if (target < track.Duty)
-                track.Output.Set(track.Output.NextCommand(target, maxChange));
+                SetDuty(track, track.Output.NextCommand(target, maxChange));
         }
 
-        var high = _tracks.Count(track => track.Output.ReservesHighDuty);
+        var high = _tracks.Count(track => track.Error is null ? track.Output.ReservesHighDuty : track.Output.OutputIsHigh);
         foreach (var track in _tracks)
         {
+            if (track.Error is not null)
+                continue;
             var next = track.Output.NextCommand(Target(track), maxChange);
             if (next <= track.Duty)
                 continue;
@@ -214,7 +235,7 @@ public sealed class BatchCalibration
             }
 
             if (next > track.Duty)
-                track.Output.Set(next);
+                SetDuty(track, next);
         }
     }
 
@@ -225,7 +246,8 @@ public sealed class BatchCalibration
 
         var emergency = stoppedPumps ?? [];
         var prior = emergency.Select(pump => (pump.Fan, pump.RecoveryDuty)).Concat(
-            _tracks.Where(track => !emergency.Any(pump => pump.Fan.Id == track.Fan.Id)).Select(track => (track.Fan, track.Original)));
+            _tracks.Where(track => (error is not null || track.Error is null) && !emergency.Any(pump => pump.Fan.Id == track.Fan.Id))
+                .Select(track => (track.Fan, track.Original)));
         var restoreError = AssistedSafety.Restore(_backend, prior);
         if (restoreError is not null)
         {
@@ -236,7 +258,8 @@ public sealed class BatchCalibration
         if (phase == CalibrationPhase.Done)
         {
             var when = _clock.GetUtcNow();
-            Results = _tracks.ToDictionary(track => track.Fan.Id, track => track.Result(when), StringComparer.Ordinal);
+            Results = _tracks.Where(track => track.Error is null)
+                .ToDictionary(track => track.Fan.Id, track => track.Result(when), StringComparer.Ordinal);
         }
 
         _error = error;
@@ -284,19 +307,23 @@ public sealed class BatchCalibration
 
     private static double Weight(double estimatedRpm) => estimatedRpm > 0 ? estimatedRpm : 1500;
 
-    private sealed record PointRequest(double Duty, bool Rising, CalibrationPhase Phase, int? CoarseStep = null, bool Capture = true);
+    private sealed record PointRequest(double Duty, bool Rising, CalibrationPhase Phase, int? CoarseStep = null,
+        bool Capture = true, bool Threshold = false);
 
     private sealed class Track
     {
+        private const double NormalThresholdSampleSeconds = 3;
         private readonly List<PointRequest> _requests;
         private readonly int _coarseCount;
         private readonly bool _fallsFirst;
         private readonly SortedDictionary<double, double> _rising = new();
         private readonly SortedDictionary<double, double> _falling = new();
         private readonly AdaptiveSettling _settling = new();
+        private readonly List<PointRequest> _unstableCoarse = [];
         private int _index;
         private double _estimatedRpm;
         private bool _retry;
+        private double _extraThresholdSampleSeconds = 30;
 
         public Track(Fan fan, bool fallsFirst, double estimatedRpm, double minimum, AssistedOutput output)
         {
@@ -322,7 +349,9 @@ public sealed class BatchCalibration
         public double? Original => Output.Original;
         public double Duty => Output.Command;
         public double? Rpm { get; private set; }
-        public bool Complete => _index == _requests.Count;
+        public string? Error { get; set; }
+        public bool FailedToSpin { get; private set; }
+        public bool Complete => Error is not null || _index == _requests.Count;
         public bool IsCpuCooler => Fan.Role == FanRole.CpuCooler;
         public double CpuSafeDuty => Math.Clamp((Fan.Calibration?.StartDuty ?? 65) + 5, 55, 85);
         public int? CoarseStep => Complete ? null : _requests[_index].CoarseStep;
@@ -332,6 +361,8 @@ public sealed class BatchCalibration
 
         public CalibrationPhase Phase(int? coarseStep)
         {
+            if (Error is not null)
+                return CalibrationPhase.Failed;
             if (coarseStep is not int step)
                 return Complete ? CalibrationPhase.Done : _requests[_index].Phase;
             if (step == 0)
@@ -375,35 +406,63 @@ public sealed class BatchCalibration
             if (seconds <= 0)
                 return null;
 
+            var point = _requests[_index];
+            var possibleThreshold = point.CoarseStep is not null && Fan.Role != FanRole.Pump && point.Duty < HighDuty &&
+                !HasLowerSteadySpeed(point);
+            double? thresholdTimeout = point.Threshold
+                ? Math.Min(8, NormalThresholdSampleSeconds + _extraThresholdSampleSeconds)
+                : possibleThreshold ? 8 : null;
             var referenceRpm = _estimatedRpm > 0 ? _estimatedRpm : Math.Max(rpm, 600);
-            if (!_settling.Sample(rpm, seconds, referenceRpm, out var median, out var noisy, out var flat))
+            if (!_settling.Sample(rpm, seconds, referenceRpm, out var median, out var noisy, out var flat, thresholdTimeout))
                 return null;
+            if (point.Threshold)
+                _extraThresholdSampleSeconds = Math.Max(0, _extraThresholdSampleSeconds -
+                    Math.Max(0, _settling.Seconds - NormalThresholdSampleSeconds));
             _settling.Reset();
-            if ((noisy || (Output.HasFeedback && !flat)) && !_retry)
+            var unsteady = noisy || (Output.HasFeedback && !flat);
+            if (unsteady && !point.Threshold && !possibleThreshold && !_retry)
             {
                 _retry = true;
                 return null;
             }
 
             _retry = false;
-            var point = _requests[_index];
-            if (Output.HasFeedback && (!flat || noisy))
-                return $"'{Fan.DisplayName}' did not reach stable RPM at {Output.Duty:0.##}% duty.";
-            if (!Spinning(median) && ExpectsRotation(point))
+            if (unsteady && !point.Threshold && Output.HasFeedback)
+            {
+                if (!possibleThreshold)
+                    return UnsteadyMessage(point.Duty);
+                _unstableCoarse.Add(point);
+            }
+            var spinning = (!unsteady || !Output.HasFeedback && !point.Threshold) && Spinning(median);
+            if (!spinning && !unsteady && !point.Threshold && ExpectsRotation(point))
+            {
+                FailedToSpin = true;
                 return $"{Fan.DisplayName} did not spin at {point.Duty:0.##}% duty.";
+            }
             if (point.Capture)
             {
                 var table = point.Rising ? _rising : _falling;
-                table[Output.Duty] = Spinning(median) ? median : 0;
+                table[Output.Duty] = spinning ? median : 0;
                 if (point.Duty == 100 && _estimatedRpm == 0)
                     _estimatedRpm = median;
             }
 
             _index++;
             if (_index == _coarseCount)
+            {
+                foreach (var unstable in _unstableCoarse)
+                    if (HasLowerSteadySpeed(unstable))
+                        return UnsteadyMessage(unstable.Duty);
                 AddRefinement();
+            }
             return null;
         }
+
+        private string UnsteadyMessage(double duty) => $"'{Fan.DisplayName}' did not reach stable RPM at {duty:0.##}% duty.";
+
+        private bool HasLowerSteadySpeed(PointRequest point) =>
+            _rising.Any(sample => sample.Key <= point.Duty - 9.5 && Spinning(sample.Value)) ||
+            !point.Rising && _falling.Any(sample => sample.Key <= point.Duty - 9.5 && Spinning(sample.Value));
 
         private bool ExpectsRotation(PointRequest request) => request.Duty >= HighDuty ||
             _rising.Any(point => point.Key <= request.Duty && Spinning(point.Value)) ||
@@ -455,32 +514,31 @@ public sealed class BatchCalibration
         private void AddSweepRefinement(bool rising)
         {
             var table = rising ? _rising : _falling;
-            var candidates = NewTargets(table);
-            if (candidates.Count == 0)
+            var candidates = NewTargets(table).ToArray();
+            if (candidates.Length == 0)
                 return;
 
             var priorDuty = _requests[^1].Duty;
             if (rising)
             {
                 var belowStop = _falling.Where(point => !Spinning(point.Value)).Select(point => point.Key).DefaultIfEmpty(Minimum).Max();
-                var initial = Math.Min(candidates.Min, belowStop);
+                var initial = Math.Min(candidates[0].Duty, belowStop);
                 if (priorDuty > initial)
                     _requests.Add(new PointRequest(initial, true, CalibrationPhase.Refining, Capture: false));
-                _requests.AddRange(candidates.Select(value => new PointRequest(value, true, CalibrationPhase.Refining)));
+                _requests.AddRange(candidates.Select(point => new PointRequest(point.Duty, true, CalibrationPhase.Refining, Threshold: point.Threshold)));
             }
             else
             {
                 var aboveStart = _rising.Where(point => Spinning(point.Value)).Select(point => point.Key).DefaultIfEmpty(100).Min();
-                var initial = Math.Max(aboveStart, candidates.Max);
+                var initial = Math.Max(aboveStart, candidates[^1].Duty);
                 if (priorDuty < initial)
                     _requests.Add(new PointRequest(initial, false, CalibrationPhase.Refining, Capture: false));
-                _requests.AddRange(candidates.Reverse().Select(value => new PointRequest(value, false, CalibrationPhase.Refining)));
+                _requests.AddRange(candidates.Reverse().Select(point => new PointRequest(point.Duty, false, CalibrationPhase.Refining, Threshold: point.Threshold)));
             }
         }
 
-        private static SortedSet<double> NewTargets(SortedDictionary<double, double> table)
+        private static IEnumerable<(double Duty, bool Threshold)> NewTargets(SortedDictionary<double, double> table)
         {
-            var candidates = new SortedSet<double>();
             var samples = table.ToArray();
             var peak = samples.Max(point => point.Value);
             for (var index = 1; index < samples.Length; index++)
@@ -500,10 +558,8 @@ public sealed class BatchCalibration
 
                 if (threshold || nonlinear)
                     for (var duty = left.Key + 2; duty < right.Key; duty += 2)
-                        candidates.Add(duty);
+                        yield return (duty, threshold);
             }
-
-            return candidates;
         }
 
         private static bool Spinning(double rpm) => rpm > 15;
@@ -515,10 +571,22 @@ internal sealed class AdaptiveSettling
     private readonly List<(double Time, double Rpm)> _samples = [];
     private double _seconds;
     private double _stable;
+    private bool _rose;
+    private bool _fell;
 
-    public bool Sample(double rpm, double seconds, double referenceRpm, out double median, out bool noisy, out bool flat)
+    public double Seconds => _seconds;
+
+    public bool Sample(double rpm, double seconds, double referenceRpm, out double median, out bool noisy, out bool flat,
+        double? thresholdTimeout = null)
     {
         _seconds += seconds;
+        if (thresholdTimeout is not null && _samples.Count != 0)
+        {
+            var change = rpm - _samples[^1].Rpm;
+            var excursion = Math.Max(5, referenceRpm * .015);
+            _rose |= change > excursion;
+            _fell |= change < -excursion;
+        }
         _samples.Add((_seconds, rpm));
         while (_samples.Count > 3 && _seconds - _samples[1].Time >= 1)
             _samples.RemoveAt(0);
@@ -529,14 +597,18 @@ internal sealed class AdaptiveSettling
         median = 0;
         noisy = false;
         flat = _stable >= 1;
-        if (_samples.Count < 3 || (!flat && _seconds < 8))
+        // Pulse detection gets a short window. A slow, one-way spin-up still has time to settle.
+        var timeout = thresholdTimeout ?? 8;
+        if (_rose && _fell)
+            timeout = Math.Min(4, timeout);
+        if (_samples.Count < 3 || (!flat && _seconds < timeout))
             return false;
 
         var samples = _samples.Select(sample => sample.Rpm).Order().ToArray();
         var middle = samples.Length / 2;
         median = samples.Length % 2 == 0 ? (samples[middle - 1] + samples[middle]) / 2 : samples[middle];
         noisy = samples[^1] - samples[0] > Math.Max(5, median * .03);
-        return true;
+        return thresholdTimeout is null || !noisy || _seconds >= timeout;
     }
 
     public void Reset()
@@ -544,6 +616,8 @@ internal sealed class AdaptiveSettling
         _samples.Clear();
         _seconds = 0;
         _stable = 0;
+        _rose = false;
+        _fell = false;
     }
 
     private double Slope()

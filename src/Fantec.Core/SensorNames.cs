@@ -1,6 +1,6 @@
 namespace Fantec.Core;
 
-public sealed record StorageTemperatureSensor(string SensorId, string HardwareId, string HardwareName, string SensorName);
+public sealed record HardwareSensorLabel(string SensorId, string HardwareId, string HardwareName, string SensorName, bool Storage = false);
 
 public static class SensorNames
 {
@@ -21,7 +21,7 @@ public static class SensorNames
              name.Equals("Critical Temperature", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static IReadOnlyDictionary<string, string> FormatStorageNames(IEnumerable<StorageTemperatureSensor> sensors)
+    public static IReadOnlyDictionary<string, string> FormatHardwareNames(IEnumerable<HardwareSensorLabel> sensors)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var channels = sensors.ToArray();
@@ -37,7 +37,7 @@ public static class SensorNames
                 foreach (var sensor in drives[index])
                 {
                     var name = sensor.SensorName.Trim();
-                    if (name.Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase))
+                    if (sensor.Storage && name.Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase))
                         names.Add(sensor.SensorId, $"{label}: Composite");
                     else
                         names.Add(sensor.SensorId, byName[name].Count() > 1 ? $"{label}: {name}" : sensor.SensorName);
@@ -47,6 +47,6 @@ public static class SensorNames
         return names;
     }
 
-    private static string HardwareLabel(StorageTemperatureSensor sensor) =>
+    private static string HardwareLabel(HardwareSensorLabel sensor) =>
         string.IsNullOrWhiteSpace(sensor.HardwareName) ? sensor.HardwareId : sensor.HardwareName.Trim();
 }

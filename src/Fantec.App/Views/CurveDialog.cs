@@ -104,8 +104,6 @@ public sealed class CurveDialog
         {
             Style = (Style)Application.Current.Resources["SubtleButtonStyle"], Height = 32, Padding = new Thickness(8, 0, 8, 0),
             Content = new FontIcon { Glyph = glyph, FontSize = 14 },
-            FocusVisualPrimaryBrush = Theming.Brush(null!, "FAccent"), FocusVisualSecondaryBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            FocusVisualPrimaryThickness = new Thickness(1), FocusVisualSecondaryThickness = new Thickness(0),
         };
         AutomationName(button, name + " curve");
         ToolTipService.SetToolTip(button, name);

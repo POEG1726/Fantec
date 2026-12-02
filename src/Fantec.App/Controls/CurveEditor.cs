@@ -185,22 +185,6 @@ public sealed partial class CurveEditor : UserControl
             _dragIndex = -1;
             if (_curve is not null) Committed?.Invoke(_curve);
         };
-        thumb.KeyDown += (_, e) =>
-        {
-            var stepValue = _maxValue / 100;
-            var p = _shape.Handles[index];
-            switch (e.Key)
-            {
-                case VirtualKey.Up: MoveTo(index, p.Temperature, p.Value + stepValue); break;
-                case VirtualKey.Down: MoveTo(index, p.Temperature, p.Value - stepValue); break;
-                case VirtualKey.Left: MoveTo(index, p.Temperature - 1, p.Value); break;
-                case VirtualKey.Right: MoveTo(index, p.Temperature + 1, p.Value); break;
-                case VirtualKey.Delete: RemovePoint(index); break;
-                default: return;
-            }
-            e.Handled = true;
-            if (e.Key != VirtualKey.Delete && _curve is not null) Committed?.Invoke(_curve);
-        };
         thumb.RightTapped += (_, e) => { RemovePoint(index); e.Handled = true; };
         _canvas.Children.Add(thumb);
         return thumb;

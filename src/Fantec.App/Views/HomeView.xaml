@@ -126,7 +126,7 @@
                     <TextBlock Height="32" Padding="0,6,0,0" FontSize="13" Foreground="{ThemeResource FInk}" Text="{x:Bind SourceText, Mode=OneWay}" Visibility="{x:Bind SourceTextVisibility, Mode=OneWay}" />
                     <Grid>
                         <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource FInk}" VerticalAlignment="Center" Text="{x:Bind Output, Mode=OneWay}" />
-                        <HyperlinkButton FocusVisualPrimaryBrush="{ThemeResource FAccent}" FocusVisualSecondaryBrush="Transparent" FocusVisualPrimaryThickness="1" FocusVisualSecondaryThickness="0" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,2" Margin="0,0,-6,0" FontWeight="SemiBold" Foreground="{ThemeResource FAccent}" Content="Edit" Click="OnEditCurve" />
+                        <HyperlinkButton HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,2" Margin="0,0,-6,0" FontWeight="SemiBold" Foreground="{ThemeResource FAccent}" Content="Edit" Click="OnEditCurve" />
                     </Grid>
                     <controls:MiniCurve Margin="-14,0" Visibility="{x:Bind PlotVisibility, Mode=OneWay}" Plot="{x:Bind Plot, Mode=OneWay}" Reading="{x:Bind Reading, Mode=OneWay}" />
                     <TextBlock Padding="0,0,0,14" FontSize="13" LineHeight="22" Foreground="{ThemeResource FInk}" Text="{x:Bind Members, Mode=OneWay}" Visibility="{x:Bind MixVisibility, Mode=OneWay}" />

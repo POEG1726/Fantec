@@ -28,38 +28,17 @@
                     <SolidColorBrush x:Key="FBarInk" Color="#141414" />
                     <SolidColorBrush x:Key="FBarButtonInk" Color="#4B3E56" />
                     <SolidColorBrush x:Key="FOff" Color="#4A4D52" />
+                    <!-- No focus rings anywhere: the app is used with the mouse, and focus moves only by clicking. -->
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <!-- Keyboard focus: a thin accent ring instead of the black double frame. -->
-            <Style x:Key="FocusButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
-                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
-                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
-                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
-                <Setter Property="FocusVisualMargin" Value="-1" />
-            </Style>
+            <Style x:Key="FocusButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}" />
             <Style TargetType="Button" BasedOn="{StaticResource FocusButton}" />
             <!-- Dialog buttons use explicit styles, so Dialogs.Create sets these. -->
-            <Style x:Key="FocusAccentButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
-                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
-                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
-                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
-                <Setter Property="FocusVisualMargin" Value="-2" />
-            </Style>
-            <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
-                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
-                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
-                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
-                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
-            </Style>
-            <Style TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
-                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
-                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
-                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
-                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
-            </Style>
+            <Style x:Key="FocusAccentButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}" />
+            <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}" />
 
             <!-- A long list scrolls inside the drop-down instead of running past the window. -->
             <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
@@ -95,10 +74,6 @@
                 <Setter Property="Padding" Value="10,0,12,0" />
                 <Setter Property="CornerRadius" Value="4" />
                 <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
-                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
-                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
-                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
             </Style>
             <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -145,8 +120,6 @@
             <Style x:Key="CurveHandleStyle" TargetType="Thumb">
                 <Setter Property="Width" Value="28" />
                 <Setter Property="Height" Value="28" />
-                <Setter Property="IsTabStop" Value="True" />
-                <Setter Property="UseSystemFocusVisuals" Value="True" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Thumb">

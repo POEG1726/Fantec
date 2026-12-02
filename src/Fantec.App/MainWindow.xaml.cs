@@ -78,6 +78,12 @@ public sealed partial class MainWindow : Window
             Root.KeyboardAccelerators.Add(key);
         }
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        // The app is used with the mouse: Tab and the arrow keys never move focus, in the window, dialogs and menus alike.
+        // Typing in a box and the shortcuts above still work.
+        FocusManager.GettingFocus += (_, e) =>
+        {
+            if (e.InputDevice == FocusInputDeviceKind.Keyboard && e.Direction != FocusNavigationDirection.None) e.TryCancel();
+        };
         foreach (var bar in new[] { DraftBar, ErrorBar, ConnectionBar, EventBar })
         {
             // A closed InfoBar still takes its margin, so it is collapsed while closed.

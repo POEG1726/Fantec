@@ -82,65 +82,78 @@ public static class BiosPanel
         IReadOnlyList<BiosTarget> targets = [];
         if (!await session.RunAsync(async () => targets = await session.Client.GetBiosTargetsAsync()) || targets.Count == 0) return;
         var detected = targets.FirstOrDefault(IsThisPc);
-        var target = detected ?? targets[0];      // every target has the same headers, so a change keeps the assignments
-        var assignments = new Dictionary<string, (string? Fan, string Source)>();
+        var target = detected ?? targets[0];
         string? baseImage = null;
         BiosPlan? plan = null;
 
         var stack = new StackPanel { Spacing = 8, Width = 620 };
-        stack.Children.Add(FormRow.Combo("Board and BIOS", targets.Select(t => ((string?)t.Id, t.DisplayName)).ToList(), target.Id, v => target = targets.First(t => t.Id == v), width: 440));
+        var rows = new StackPanel { Spacing = 10 };
+        var save = new Button { Content = "Save patched dump", FontSize = 13, IsEnabled = false };
+
+        // The service maps the board's fans to their headers and takes each source from the fan's curve.
+        async Task MakePlanAsync()
+        {
+            if (!await session.RunAsync(async () => plan = await session.Client.PlanBiosExportAsync(target.Id, null, baseImage)) || plan is null) return;
+            rows.Children.Clear();
+            rows.Children.Add(Columns(FormRow.Note("Header"), FormRow.Note("Fantec fan"), FormRow.Note("Source")));
+            foreach (var header in target.Headers)
+                rows.Children.Add(Row(session, header, plan.Headers.FirstOrDefault(h => h.HeaderId == header.Id)));
+            save.IsEnabled = plan.PatchedBase64 is not null;
+        }
+
+        stack.Children.Add(FormRow.Combo("Board and BIOS", targets.Select(t => ((string?)t.Id, t.DisplayName)).ToList(), target.Id,
+            v => { target = targets.First(t => t.Id == v); _ = MakePlanAsync(); }, width: 440));
         stack.Children.Add(FormRow.Note((detected is null ? "This PC has another board or BIOS version. " : "") + "The board stores four points per header, so curves are simplified to four points."));
         stack.Children.Add(new InfoBar
         {
             IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = "Planning only",
             Message = "This build prepares the data and never writes the BIOS. Use the points below to enter the curve in the BIOS by hand.",
         });
+        // Auto: an always-on scroll bar expands under the pointer and grew the dialog.
+        stack.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 380, Padding = new(0, 0, 14, 0), Background = Look.Clear, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
-        var rows = new StackPanel { Spacing = 4 };
-        var fans = new List<(string? Value, string Name)> { (null, "Leave unchanged") };
-        fans.AddRange(session.Document.Fans.Where(f => f.CurveId is not null).Select(f => ((string?)f.Id, f.DisplayName)));
-        foreach (var header in target.Headers)
-        {
-            assignments[header.Id] = (null, header.Sources[0]);
-            var grid = new Grid { ColumnSpacing = 8 };
-            grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new() { Width = new(140) });
-            grid.Children.Add(FormRow.Combo(header.Name, fans, null, v => assignments[header.Id] = (v, assignments[header.Id].Source), width: 180));
-            var source = new ComboBox { ItemsSource = header.Sources.ToList(), SelectedIndex = 0, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch };
-            source.Loaded += Look.HidePill;
-            source.SelectionChanged += (_, _) => assignments[header.Id] = (assignments[header.Id].Fan, (string)source.SelectedItem);
-            Grid.SetColumn(source, 1);
-            grid.Children.Add(source);
-            rows.Children.Add(grid);
-        }
-        stack.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 300, Padding = new(0, 0, 14, 0), Background = Look.Clear });
-
-        var output = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         var load = new Button { Content = "Load variable dump (optional)", FontSize = 13 };
         load.Click += async (_, _) =>
         {
             if (await FileActions.OpenBaseImageAsync() is not { } path) return;
-            await session.RunAsync(async () => { baseImage = System.Convert.ToBase64String(await File.ReadAllBytesAsync(path)); load.Content = Path.GetFileName(path); });
+            if (await session.RunAsync(async () => { baseImage = System.Convert.ToBase64String(await File.ReadAllBytesAsync(path)); load.Content = Path.GetFileName(path); }))
+                await MakePlanAsync();
         };
-        var save = new Button { Content = "Save patched dump", FontSize = 13, IsEnabled = false };
         save.Click += async (_, _) => { if (plan?.PatchedBase64 is { } data) await FileActions.SaveBytesAsync("HwmSetupData-patched", System.Convert.FromBase64String(data)); };
-        var make = new Button { Content = "Make plan", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-        make.Click += async (_, _) =>
-        {
-            var list = assignments.Where(a => a.Value.Fan is not null).Select(a => new BiosAssignment(a.Key, a.Value.Fan!, a.Value.Source)).ToList();
-            if (list.Count == 0) { output.Text = "Choose a fan for at least one header."; return; }
-            if (!await session.RunAsync(async () => plan = await session.Client.PlanBiosExportAsync(target.Id, list, baseImage)) || plan is null) return;
-            output.Text = string.Join("\n\n", plan.Headers.Select(h => Describe(target, h)));
-            save.IsEnabled = plan.PatchedBase64 is not null;
-        };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        buttons.Children.Add(make);
         buttons.Children.Add(load);
         buttons.Children.Add(save);
         stack.Children.Add(buttons);
-        // Auto: an always-on scroll bar is taller than the empty output when it expands under the pointer, and grew the dialog.
-        stack.Children.Add(new ScrollViewer { Content = output, MaxHeight = 160, Background = Look.Clear, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        await MakePlanAsync();
         await Dialogs.Create(root, "BIOS curve export", stack, null, "Close", 680).OpenAsync();
+    }
+
+    private static Grid Columns(FrameworkElement header, FrameworkElement fan, FrameworkElement source)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new() { Width = new(150) });
+        grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new() { Width = new(100) });
+        Grid.SetColumn(fan, 1);
+        Grid.SetColumn(source, 2);
+        grid.Children.Add(header);
+        grid.Children.Add(fan);
+        grid.Children.Add(source);
+        return grid;
+    }
+
+    private static StackPanel Row(Session session, BiosHeader header, BiosHeaderPlan? plan)
+    {
+        var body = (Style)Application.Current.Resources["BodyText"];
+        var fan = plan is null ? "Leave unchanged" : session.Fan(plan.FanId)?.DisplayName ?? plan.FanId ?? "";
+        var row = new StackPanel { Spacing = 2 };
+        row.Children.Add(Columns(new TextBlock { Text = header.Name, Style = body },
+            plan is null ? FormRow.Note(fan) : new TextBlock { Text = fan, Style = body }, FormRow.Note(plan?.Source ?? "")));
+        if (plan is null) return row;
+        var result = new TextBlock { Text = Describe(plan), FontSize = 13, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Margin = new(158, 0, 0, 0) };
+        if (plan.Warnings.Count > 0) ToolTipService.SetToolTip(result, string.Join('\n', plan.Warnings));
+        row.Children.Add(result);
+        return row;
     }
 
     private static bool IsThisPc(BiosTarget target)
@@ -151,12 +164,10 @@ public static class BiosPanel
             && (target.BoardVersion is null || bios.GetValue("BaseBoardVersion") as string == target.BoardVersion);
     }
 
-    private static string Describe(BiosTarget target, BiosHeaderPlan plan)
+    private static string Describe(BiosHeaderPlan plan)
     {
-        var name = target.Headers.FirstOrDefault(h => h.Id == plan.HeaderId)?.Name ?? plan.HeaderId;
-        if (plan.Refusal is not null) return $"{name}: not possible. {plan.Refusal}";
+        if (plan.Refusal is not null) return $"Not possible. {plan.Refusal}";
         var points = string.Join("   ", plan.Points.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Temperature:0} °C → {p.Value:0} %")));
-        var text = $"{name}: {points}\nMost above the curve from the original curve: {plan.MaxError:0.0} %.";
-        return plan.Warnings.Count == 0 ? text : text + "\n" + string.Join('\n', plan.Warnings);
+        return $"{points}\nMost above the curve from the original curve: {plan.MaxError:0.0} %.";
     }
 }

@@ -244,6 +244,34 @@ public sealed class ControlEngine
         return changed;
     }
 
+    public Document ReorderFans(IReadOnlyList<string> ids)
+    {
+        RequireIdle();
+        return Store.Edit(doc => doc with
+        {
+            Fans = Reorder(doc.Fans.OrderBy(x => x.Order).ToArray(), ids, x => x.Id)
+                .Select((fan, index) => fan with { Order = index }).ToArray()
+        });
+    }
+
+    public Document ReorderCurves(IReadOnlyList<string> ids)
+    {
+        RequireIdle();
+        return Store.Edit(doc => doc with { Curves = Reorder(doc.Curves, ids, x => x.Id) });
+    }
+
+    // The named items take the places the named items held, in the given order; everything else stays put.
+    private static T[] Reorder<T>(IReadOnlyList<T> items, IReadOnlyList<string> ids, Func<T, string> key)
+    {
+        var result = items.ToArray();
+        var named = ids.Distinct()
+            .Select(id => items.FirstOrDefault(x => key(x) == id))
+            .Where(x => x is not null).Select(x => x!).ToArray();
+        var slots = Enumerable.Range(0, result.Length).Where(i => named.Contains(result[i])).ToArray();
+        for (var i = 0; i < slots.Length; i++) result[slots[i]] = named[i];
+        return result;
+    }
+
     public void StartCalibration(IReadOnlyList<string> fanIds)
     {
         RequireAssistedReady();

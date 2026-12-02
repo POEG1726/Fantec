@@ -511,6 +511,36 @@ public sealed class EngineTests
         public void Dispose() => System.IO.Directory.Delete(Directory, recursive: true);
     }
 
+    [Fact]
+    public void ReorderFansKeepsOtherFansInPlaceAndRenumbers()
+    {
+        using var f = new Fixture();
+        var ordered = f.Engine.Document.Fans.OrderBy(x => x.Order).Select(x => x.Id).ToArray();
+        Assert.True(ordered.Length >= 4);
+        // Swap the 1st and 3rd fan; the 2nd and the rest are not mentioned and keep their places.
+        var doc = f.Engine.ReorderFans([ordered[2], ordered[0], "unknown", ordered[2]]);
+        var after = doc.Fans.OrderBy(x => x.Order).ToArray();
+        Assert.Equal([ordered[2], ordered[1], ordered[0], .. ordered[3..]], after.Select(x => x.Id));
+        Assert.Equal(Enumerable.Range(0, after.Length), after.Select(x => x.Order));
+        f.Engine.Store.Undo();
+        Assert.Equal(ordered, f.Engine.Document.Fans.OrderBy(x => x.Order).Select(x => x.Id));
+    }
+
+    [Fact]
+    public void ReorderCurvesMovesOnlyTheNamedCurves()
+    {
+        using var f = new Fixture();
+        f.Engine.Store.Edit(doc => doc with
+        {
+            Curves = [new FlatCurve { Id = "a", Name = "A" }, new FlatCurve { Id = "b", Name = "B" },
+                      new FlatCurve { Id = "c", Name = "C" }, new FlatCurve { Id = "d", Name = "D" }]
+        });
+        var doc = f.Engine.ReorderCurves(["d", "b"]);
+        Assert.Equal(["a", "d", "c", "b"], doc.Curves.Select(x => x.Id));
+        f.Engine.Store.Undo();
+        Assert.Equal(["a", "b", "c", "d"], f.Engine.Document.Curves.Select(x => x.Id));
+    }
+
     private sealed class TestClock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 11, 29, 23, 0, 0, TimeSpan.Zero);

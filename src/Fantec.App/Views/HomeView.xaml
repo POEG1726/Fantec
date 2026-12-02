@@ -21,11 +21,11 @@
                         <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="28" Height="28" Padding="0" Margin="0,0,-6,0" AutomationProperties.Name="Fan options">
                             <FontIcon Glyph="&#xE712;" FontSize="14" />
                             <Button.Flyout>
-                                <MenuFlyout Opening="OnFanMenuOpening" Placement="BottomEdgeAlignedRight">
+                                <MenuFlyout Opening="OnFanMenuOpening" Placement="BottomEdgeAlignedRight" ShouldConstrainToRootBounds="True" AreOpenCloseAnimationsEnabled="False">
                                     <MenuFlyoutItem Text="Rename" Click="OnRenameFan" />
                                     <MenuFlyoutItem Text="Hide" Click="OnHideFan" />
                                     <MenuFlyoutItem Text="Identify" Click="OnIdentifyFan" />
-                                    <ToggleMenuFlyoutItem Text="Manual speed" Click="OnManualFan" />
+                                    <MenuFlyoutItem Text="Manual control" Click="OnManualFan" />
                                     <MenuFlyoutItem Text="More settings…" Click="OnFanDetails" />
                                 </MenuFlyout>
                             </Button.Flyout>
@@ -95,7 +95,7 @@
                         <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="28" Height="28" Padding="0" Margin="0,0,-6,0" AutomationProperties.Name="Curve options">
                             <FontIcon Glyph="&#xE712;" FontSize="14" />
                             <Button.Flyout>
-                                <MenuFlyout Opening="OnCurveMenuOpening" Placement="BottomEdgeAlignedRight">
+                                <MenuFlyout Opening="OnCurveMenuOpening" Placement="BottomEdgeAlignedRight" ShouldConstrainToRootBounds="True" AreOpenCloseAnimationsEnabled="False">
                                     <MenuFlyoutItem Text="Edit" Click="OnEditCurveItem" />
                                     <MenuFlyoutItem Text="Duplicate" Click="OnDuplicateCurve" />
                                     <MenuFlyoutItem Text="Delete" Click="OnDeleteCurve" />
@@ -176,13 +176,10 @@
         </StackPanel>
     </ScrollViewer>
     <Button x:Name="NewCurveButton" Style="{StaticResource FocusAccentButton}" Width="52" Height="52" Padding="0" CornerRadius="26" Margin="22"
-            HorizontalAlignment="Right" VerticalAlignment="Bottom" Translation="0,0,16" AutomationProperties.Name="New curve" ToolTipService.ToolTip="New curve">
-        <Button.Shadow>
-            <ThemeShadow />
-        </Button.Shadow>
+            HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.Name="New curve" ToolTipService.ToolTip="New curve">
         <FontIcon Glyph="&#xE710;" FontSize="20" />
         <Button.Flyout>
-            <MenuFlyout Placement="TopEdgeAlignedRight">
+            <MenuFlyout Placement="TopEdgeAlignedRight" ShouldConstrainToRootBounds="True" AreOpenCloseAnimationsEnabled="False">
                 <MenuFlyoutItem Text="Graph" Tag="graph" Click="OnNewCurve" />
                 <MenuFlyoutItem Text="Linear" Tag="linear" Click="OnNewCurve" />
                 <MenuFlyoutItem Text="Mix" Tag="mix" Click="OnNewCurve" />

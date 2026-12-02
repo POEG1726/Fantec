@@ -213,6 +213,8 @@ public sealed record Settings
     public ThemeMode Theme { get; init; }
     public string AccentColor { get; set; } = "#0B7A75";
     public TemperatureUnit TemperatureUnit { get; init; }
+    public bool Animations { get; set; } = true;                 // the window's own fades; independent of the Windows setting
+    public int AnimationMilliseconds { get; set; } = 250;        // fading in; fading out takes 60 % of it
     public bool HideUnpaired { get; set; } = true;
     public bool StartWithWindows { get; init; }
     public bool StartMinimized { get; set; } = true;

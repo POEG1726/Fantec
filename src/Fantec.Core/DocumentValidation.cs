@@ -31,6 +31,7 @@ internal static class DocumentValidation
         Range(settings.StartupDelaySeconds, 0, 86400);
         Range(settings.StorageIntervalSeconds, 1, 3600);
         Range(settings.UpdateIntervalMilliseconds, 250, 5000);
+        Range(settings.AnimationMilliseconds, 0, 2000);
         foreach (var rule in settings.CriticalRules) Range(rule.Temperature, -100, 200);
         foreach (var fan in fans.Values)
         {

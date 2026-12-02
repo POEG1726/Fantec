@@ -220,7 +220,8 @@ public sealed partial class HomeView : UserControl
         {
             item.Tag = row;
             if (item.Text is "Hide" or "Show") item.Text = _session.Fan(row?.Id)?.Hidden == true ? "Show" : "Hide";
-            if (item is ToggleMenuFlyoutItem manual) manual.IsChecked = _session.Fan(row?.Id)?.ManualDuty is not null;
+            if (item.Text is "Manual control" or "Back to curve")
+                item.Text = _session.Fan(row?.Id)?.ManualDuty is null ? "Manual control" : "Back to curve";
         }
     }
 

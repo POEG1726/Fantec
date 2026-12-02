@@ -61,6 +61,15 @@ public sealed partial class SettingsView : UserControl
         var look = Section("Appearance");
         look.Children.Add(FormRow.Combo("Temperature unit", [(TemperatureUnit.Celsius, "Celsius"), (TemperatureUnit.Fahrenheit, "Fahrenheit")], s.TemperatureUnit,
             v => { Save(x => x with { TemperatureUnit = v }); }));
+        look.Children.Add(FormRow.Toggle("Animations", s.Animations, v => SaveAndRebuild(x => x with { Animations = v }),
+            "Short fades when views, panels and groups appear. Plays whatever the Windows animation setting is."));
+        if (s.Animations)
+        {
+            int[] lengths = [150, 250, 400];
+            var speed = lengths.Contains(s.AnimationMilliseconds) ? s.AnimationMilliseconds : 250;
+            look.Children.Add(FormRow.Combo("Animation speed", [(150, "Fast"), (250, "Standard"), (400, "Slow")], speed,
+                v => Save(x => x with { AnimationMilliseconds = v })));
+        }
 
         var fans = Section("Fans");
         fans.Children.Add(FormRow.Toggle("Hide fans without a speed sensor", s.HideUnpaired, v => Save(x => x with { HideUnpaired = v }),

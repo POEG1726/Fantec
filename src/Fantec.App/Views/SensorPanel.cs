@@ -210,7 +210,7 @@ public sealed partial class SensorPanel : UserControl
 
     private MenuFlyout Menu(string id)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, AreOpenCloseAnimationsEnabled = false };
         var rename = new MenuFlyoutItem { Text = "Rename" };
         rename.Click += async (_, _) => await RenameAsync(id);
         menu.Items.Add(rename);

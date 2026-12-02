@@ -82,8 +82,9 @@ public sealed partial class MainWindow : Window
             bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, _) => ((InfoBar)s).Visibility = ((InfoBar)s).IsOpen ? Visibility.Visible : Visibility.Collapsed);
         }
         // The panel's content fades with it, so it is not emptied before the panel has faded out.
-        foreach (var element in new UIElement[] { Home, SensorsHost, _sensorPage, SettingsHost, _settings, Scrim, PanelHost, _sensors, DraftBar, ErrorBar, ConnectionBar, EventBar })
+        foreach (var element in new UIElement[] { Home, SensorsHost, SettingsHost, Scrim, PanelHost, DraftBar, ErrorBar, ConnectionBar, EventBar })
             Motion.Fade(element);
+        foreach (var element in new UIElement[] { _sensorPage, _settings, _sensors }) Motion.Fade(element, hold: true);
         Look.BlurOnOutsideClick(Root, () => _page);
         Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
@@ -120,6 +121,8 @@ public sealed partial class MainWindow : Window
     private void OnDocument()
     {
         var d = _session.Document;
+        Motion.Enabled = d.Settings.Animations;
+        Motion.Milliseconds = d.Settings.AnimationMilliseconds;
         var rows = new List<SlotRow>();
         if (d.LastUnsavedAt is { } unsaved)
             rows.Add(new SlotRow { Index = SlotRow.LastUnsavedIndex, Name = "Last unsaved", Status = Date(unsaved), HasData = true, Active = false });
@@ -181,7 +184,8 @@ public sealed partial class MainWindow : Window
         if (s.Calibration.Running) parts.Add($"Calibrating {s.Calibration.Percent:0} %");
         if (s.Pairing.Running) parts.Add($"Pairing {s.Pairing.Percent:0} %");
         if (_session.Document.HasUnsavedChanges) parts.Add("Unsaved changes");
-        StatusText.Text = string.Join("  ·  ", parts);
+        var status = string.Join("  ·  ", parts);
+        if (StatusText.Text != status) StatusText.Text = status;     // once a second; an unchanged title bar stays untouched
     }
 
     private async Task ShowSetupAsync()

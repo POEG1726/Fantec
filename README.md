@@ -13,6 +13,7 @@ Fantec controls your fans from temperature curves. A small native service does t
 ## Features
 
 - **Everything on one screen.** Fans and curves as cards with live values. Each curve opens in its own editor.
+- **Your own order.** Arrange fan and curve cards on Home by dragging them. The order is saved and one drag is one undo step.
 - **Every curve type you know.** Linear, graph, mix, trigger, flat, sync and auto, in percent or RPM, with hysteresis and response time.
 - **Per-fan offset.** Share one curve and shift a single fan. A 50 % curve with an offset of −10 runs that fan at 40 %. Offsets can also be proportional.
 - **Calibration.** Select several fans at once. Fantec measures them together in both directions and finds where each fan starts and stops.

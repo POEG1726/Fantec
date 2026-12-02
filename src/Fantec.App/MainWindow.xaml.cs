@@ -80,7 +80,7 @@ public sealed partial class MainWindow : Window
         // The panel's content fades with it, so it is not emptied before the panel has faded out.
         foreach (var element in new UIElement[] { Home, SensorsHost, _sensorPage, SettingsHost, _settings, Scrim, PanelHost, _sensors, DraftBar, ErrorBar, ConnectionBar, EventBar })
             Motion.Fade(element);
-        Root.AddHandler(UIElement.PointerPressedEvent,new PointerEventHandler(OnRootPointerPressed), true);
+        Look.BlurOnOutsideClick(Root, () => _page);
         Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
         Closed += async (_, _) => await client.DisposeAsync();
@@ -179,15 +179,6 @@ public sealed partial class MainWindow : Window
         PanelHost.Visibility = Scrim.Visibility = _sensors.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
         if (curveId is null) _sensors.Browse(); else _sensors.PickFor(curveId);
-    }
-
-    /// <summary>A click outside the focused input box takes focus away from it, so the box commits its value.</summary>
-    private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (FocusManager.GetFocusedElement(Root.XamlRoot) is not TextBox box) return;
-        for (var node = e.OriginalSource as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
-            if (ReferenceEquals(node, box)) return;
-        _page.Focus(FocusState.Pointer);
     }
 
     private void Select(Button button)

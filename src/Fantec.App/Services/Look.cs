@@ -1,5 +1,7 @@
 using Fantec.App.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace Fantec.App.Services;
@@ -27,6 +29,25 @@ public static class Look
     {
         if (sender is DependencyObject root && Find(root, "DeleteButton") is { } button) button.MinWidth = button.MaxWidth = 0;
     }
+
+    /// <summary>
+    /// A click inside <paramref name="area"/> but outside the focused input box moves focus to <paramref name="sink"/>,
+    /// so the box commits its value. A blank spot takes no focus by itself.
+    /// </summary>
+    public static void BlurOnOutsideClick(UIElement area, Func<Control?> sink)
+    {
+        area.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (area.XamlRoot is null || FocusManager.GetFocusedElement(area.XamlRoot) is not TextBox box) return;
+            for (var node = e.OriginalSource as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+                if (ReferenceEquals(node, box)) return;
+            sink()?.Focus(FocusState.Pointer);
+        }), true);
+    }
+
+    /// <summary>In a dialog, focus goes to its primary button (Enter does the same there), or to Close when it has none.</summary>
+    public static Control? DialogButton(DependencyObject dialog) =>
+        Find(dialog, "PrimaryButton") is Control { Visibility: Visibility.Visible } primary ? primary : Find(dialog, "CloseButton") as Control;
 
     private static FrameworkElement? Find(DependencyObject parent, string name)
     {

@@ -109,6 +109,7 @@ public static class Dialogs
         dialog.Resources["ContentDialogMaxWidth"] = width + 80;
         dialog.Resources["ContentDialogMaxHeight"] = 760d;
         Theming.ApplyControlLook(dialog.Resources);
+        Look.BlurOnOutsideClick(dialog, () => Look.DialogButton(dialog));
         return dialog;
     }
 

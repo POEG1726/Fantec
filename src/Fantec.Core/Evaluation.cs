@@ -177,14 +177,14 @@ internal sealed class CurveEvaluator
     private static double Damp(double input, double min, double max, Damping damping, State state, DateTimeOffset now)
     {
         var temperature = Math.Clamp(input, min, max);
-        var delta = temperature - (state.Value ?? temperature);
-        var direction = Math.Sign(delta);
+        var direction = Math.Sign(temperature - (state.Value ?? temperature));
         if (state.Value is null || (damping.IgnoreAtLimits && (input <= min || input >= max)))
         {
             state.Value = temperature;
             state.Direction = 0;
         }
-        else if (direction == 0 || Math.Abs(delta) < (direction > 0 ? damping.HysteresisUp : damping.HysteresisDown))
+        // Hysteresis uses the raw input, so a held value close to an end still reaches it when the input goes past.
+        else if (direction == 0 || Math.Abs(input - state.Value.Value) < (direction > 0 ? damping.HysteresisUp : damping.HysteresisDown))
         {
             state.Direction = 0;
         }

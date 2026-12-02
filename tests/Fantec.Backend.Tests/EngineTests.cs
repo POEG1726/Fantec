@@ -47,6 +47,31 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public void GraphReachesItsLowestPointWhenTheInputFallsFarBelowIt()
+    {
+        using var f = new Fixture();
+        var path = Path.Combine(f.Directory, "dimm.sensor");
+        File.WriteAllText(path, "47");
+        f.Engine.Store.Edit(doc => doc with
+        {
+            CustomSensors = [new FileSensor { Id = "dimm", Name = "DIMM", Path = path }],
+            Curves = [new GraphCurve
+            {
+                Id = "side", Name = "Side exhaust", SourceId = "dimm", Points = [new(45.9, 0), new(46, 20), new(48, 30)],
+                Damping = new Damping { HysteresisUp = 1, HysteresisDown = 2, ResponseUp = 1, ResponseDown = 1, IgnoreAtLimits = false }
+            }]
+        });
+        double Output() => f.Engine.Snapshot.Curves.Single(x => x.Id == "side").Output!.Value;
+        f.Step(2);
+        Assert.Equal(25, Output(), precision: 3);
+
+        // The held 47 °C is less than the 2 °C hysteresis above the lowest point at 45.9 °C.
+        File.WriteAllText(path, "38");
+        f.Step(5);
+        Assert.Equal(0, Output(), precision: 3);
+    }
+
+    [Fact]
     public void AppliesOffsetAvoidClampAndStepInOrderThenReleasesOnPause()
     {
         using var f = new Fixture();

@@ -171,7 +171,7 @@ internal sealed class ServiceHost : IDisposable
             lock (gate)
             {
                 var delta = time.GetElapsedTime(last, now).TotalSeconds * options.Speed;
-                if (engine.AssistedWorkRunning || delta >= 0.95)
+                if (engine.AssistedWorkRunning || delta >= engine.Document.Settings.UpdateIntervalMilliseconds / 1000.0 * 0.95)
                 {
                     last = now;
                     if (backend is HardwareProcessBackend hardware)

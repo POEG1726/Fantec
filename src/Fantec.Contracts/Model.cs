@@ -223,6 +223,7 @@ public sealed record Settings
     public IReadOnlyList<string> DisabledSources { get; init; } = [];
     public bool ExcludeUsbStorage { get; init; } = true;
     public int StorageIntervalSeconds { get; init; } = 10;
+    public int UpdateIntervalMilliseconds { get; init; } = 1000;   // how often fans are controlled and readings published
     public IReadOnlyList<string> PinnedSensors { get; init; } = [];
     public IReadOnlyList<SensorPreference> SensorPreferences { get; init; } = [];
     public IReadOnlyList<CriticalRule> CriticalRules { get; init; } = [];

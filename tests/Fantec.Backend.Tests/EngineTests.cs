@@ -21,6 +21,32 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public void UpdateIntervalSetsHowOftenSnapshotsArePublishedButHistoryStaysPerSecond()
+    {
+        using var f = new Fixture();
+        void Half(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                f.Clock.Now = f.Clock.Now.AddMilliseconds(500);
+                f.Engine.Tick(TimeSpan.FromMilliseconds(500));
+            }
+        }
+        Assert.Equal(1000, f.Engine.Document.Settings.UpdateIntervalMilliseconds);
+        var start = f.Engine.Snapshot.Sequence;
+        Half(4);
+        Assert.Equal(start + 2, f.Engine.Snapshot.Sequence);
+
+        f.Engine.Store.Edit(doc => doc with { Settings = doc.Settings with { UpdateIntervalMilliseconds = 500 } });
+        Half(1);
+        start = f.Engine.Snapshot.Sequence;
+        var samples = f.Engine.GetHistory(["temp.cpu.package"]).Series[0].Values.Count;
+        Half(4);
+        Assert.Equal(start + 4, f.Engine.Snapshot.Sequence);
+        Assert.Equal(samples + 2, f.Engine.GetHistory(["temp.cpu.package"]).Series[0].Values.Count);
+    }
+
+    [Fact]
     public void AppliesOffsetAvoidClampAndStepInOrderThenReleasesOnPause()
     {
         using var f = new Fixture();

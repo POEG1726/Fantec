@@ -526,8 +526,8 @@ public sealed class ControlEngine
         foreach (var fan in doc.Fans) _ = ReadFan(fan);
         foreach (var curve in doc.Curves) _ = ReadCurve(curve.Id, curve.Unit);
         lastControl = now;
-        nextSnapshot = nextSnapshot == default || now - nextSnapshot >= TimeSpan.FromSeconds(1)
-            ? now.AddSeconds(1) : nextSnapshot.AddSeconds(1);
+        var interval = TimeSpan.FromMilliseconds(doc.Settings.UpdateIntervalMilliseconds);
+        nextSnapshot = nextSnapshot == default || now - nextSnapshot >= interval ? now + interval : nextSnapshot + interval;
         Snapshot = new Snapshot
         {
             Sequence = ++sequence, When = now, Simulated = backend.Simulated, Paused = Paused,
@@ -536,7 +536,8 @@ public sealed class ControlEngine
             Sensors = readings, Curves = doc.Curves.Select(curve => curveReadings[curve.Id]).ToArray(),
             Calibration = calibration?.Progress ?? new(), Pairing = pairing?.Progress ?? new()
         };
-        history.Enqueue(Snapshot);
+        // History keeps one sample per second whatever the update interval.
+        if (history.Count == 0 || now - history.Last().When >= TimeSpan.FromMilliseconds(950)) history.Enqueue(Snapshot);
         while (history.Count > 600) history.Dequeue();
         SnapshotReceived?.Invoke(Snapshot);
     }

@@ -13,6 +13,7 @@ public sealed partial class SettingsView : UserControl
     private readonly Session _session;
     private readonly StackPanel _stack = new() { Spacing = 12, MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Padding = new(16, 0, 16, 24) };
     private Settings? _shown;
+    private int _saving;                       // own saves in flight; the service may push them back before the reply
 
     public SettingsView(Session session)
     {
@@ -23,7 +24,7 @@ public sealed partial class SettingsView : UserControl
 
     public void Refresh()
     {
-        if (ReferenceEquals(_shown, _session.Document.Settings)) return;
+        if (_saving > 0 || ReferenceEquals(_shown, _session.Document.Settings)) return;
         _shown = _session.Document.Settings;
         Build(_shown);
     }
@@ -31,11 +32,16 @@ public sealed partial class SettingsView : UserControl
     private void Save(Func<Settings, Settings> change)
     {
         var next = change(_session.Document.Settings);
+        _saving++;
         _ = _session.EditAsync(async c =>
         {
-            var document = await c.UpdateSettingsAsync(next);
-            _shown = document.Settings;                  // keeps the page from rebuilding under the pointer
-            return document;
+            try
+            {
+                var document = await c.UpdateSettingsAsync(next);
+                _shown = document.Settings;              // keeps the page from rebuilding under the pointer
+                return document;
+            }
+            finally { _saving--; }
         });
     }
 
@@ -58,6 +64,8 @@ public sealed partial class SettingsView : UserControl
         var fans = Section("Fans");
         fans.Children.Add(FormRow.Toggle("Hide fans without a speed sensor", s.HideUnpaired, v => Save(x => x with { HideUnpaired = v }),
             "They move to the Hidden group below the fan cards. Off shows them with the others."));
+        fans.Children.Add(FormRow.Number("Update interval ms", s.UpdateIntervalMilliseconds, 250, 5000, 250, v => Save(x => x with { UpdateIntervalMilliseconds = (int)v }),
+            "How often fans are adjusted and readings refresh. Shorter reacts faster and uses more CPU."));
         fans.Children.Add(FormRow.Number("Pump minimum %", s.PumpMinimumDuty, 0, 100, 5, v => Save(x => x with { PumpMinimumDuty = v })));
         fans.Children.Add(FormRow.Number("Calibration stops above °C", s.CalibrationTemperatureLimit, 50, 110, 1, v => Save(x => x with { CalibrationTemperatureLimit = v })));
         fans.Children.Add(Row("Reset minimum and maximum readings", "Reset", () => _ = _session.RunAsync(() => _session.Client.ResetMinMaxAsync())));

@@ -53,7 +53,12 @@ public sealed partial class CalibrationPanel : UserControl
             if (!_rows.TryGetValue(fan.Id, out var row))
             {
                 row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 }, new Button { Content = "It is a fan", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Padding = new(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Right,
-                    Style = (Style)Application.Current.Resources["FocusAccentButton"], BorderThickness = new(0), CornerRadius = new(4) });   // flat accent fill so it is not missed
+                    Foreground = Theming.Brush(null!, "FAccent"), BorderBrush = Theming.Brush(null!, "FAccent"), BorderThickness = new(1), CornerRadius = new(4),
+                    Resources = new ResourceDictionary   // a plain button with an even accent outline that keeps its colour on hover
+                    {
+                        ["ButtonForegroundPointerOver"] = Theming.Brush(null!, "FAccent"), ["ButtonForegroundPressed"] = Theming.Brush(null!, "FAccent"),
+                        ["ButtonBorderBrushPointerOver"] = Theming.Brush(null!, "FAccent"), ["ButtonBorderBrushPressed"] = Theming.Brush(null!, "FAccent"),
+                    } });
                 var fanId = fan.Id;
                 row.NotPump.Click += async (_, _) =>
                 {

@@ -252,6 +252,7 @@ public sealed partial class MainWindow : Window
     {
         var width = TitleBar.ActualWidth;
         if (width <= 0) return;
+        Look.TopLimit = TitleBar.ActualHeight;
         var scale = TitleBar.XamlRoot?.RasterizationScale ?? Scale();
         CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
         var left = HomeActions.Visibility == Visibility.Visible ? (FrameworkElement)CalibrateButton : ProfileButton;

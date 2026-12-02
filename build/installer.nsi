@@ -210,6 +210,14 @@ Function .onInstFailed
     Call CleanSetupHelper
 FunctionEnd
 
+; The finish page offers Start Fantec (on by default). A silent install has no finish page, so it opens the window itself
+; when a desktop session is there to open it in; from a service account there is none, and nothing is shown.
+Function .onInstSuccess
+    ${If} ${Silent}
+        !insertmacro SetupAction "$INSTDIR\${HELPER}" "Launch"
+    ${EndIf}
+FunctionEnd
+
 Function LaunchFantec
     !insertmacro SetupAction "$INSTDIR\${HELPER}" "Launch"
     ${If} $0 != "0"

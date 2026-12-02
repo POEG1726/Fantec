@@ -57,12 +57,14 @@
                         <Slider VerticalAlignment="Center" Margin="0,-8" Maximum="100" Value="{x:Bind ManualDuty, Mode=TwoWay}" Visibility="{x:Bind ManualVisibility, Mode=OneWay}"
                                 AutomationProperties.Name="Manual duty" PointerCaptureLost="OnManualReleased" KeyUp="OnManualKeyUp" Loaded="OnManualLoaded" Unloaded="OnManualUnloaded" />
                     </Grid>
+                    <!-- No spacing here: the details' gap is their own margin, which unfolds with them. -->
+                    <StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent" ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}">
                         <Ellipse Width="8" Height="8" VerticalAlignment="Center" StrokeThickness="1.5"
                                  Fill="{x:Bind look:Look.StateFill(State), Mode=OneWay}" Stroke="{x:Bind look:Look.StateDot(State), Mode=OneWay}" />
                         <TextBlock FontSize="13" VerticalAlignment="Center" Foreground="{x:Bind look:Look.StateText(State), Mode=OneWay}" Text="{x:Bind StateText, Mode=OneWay}" />
                     </StackPanel>
-                    <Grid Visibility="{x:Bind DetailsVisibility, Mode=OneWay}" Loaded="OnFadeLoaded" ColumnSpacing="10" RowSpacing="6" Padding="0,10,0,0" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0">
+                    <Grid Visibility="{x:Bind DetailsVisibility, Mode=OneWay}" Loaded="OnExpandLoaded" Margin="0,8,0,0" ColumnSpacing="10" RowSpacing="6" Padding="0,10,0,0" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
@@ -77,6 +79,7 @@
                         <StackPanel Grid.Row="3" Grid.Column="0" Spacing="4"><TextBlock Style="{StaticResource SubText}" FontSize="13" Text="Maximum %" /><NumberBox Minimum="0" Maximum="100" SmallChange="1" GotFocus="OnInputFocus" Value="{x:Bind MaximumValue, Mode=TwoWay}" AutomationProperties.Name="Maximum %" /></StackPanel>
                         <Grid Grid.Row="4" Grid.ColumnSpan="2"><TextBlock Style="{StaticResource SubText}" FontSize="13" Text="Proportional offset" /><ToggleSwitch HorizontalAlignment="Right" MinWidth="0" Width="44" OffContent="" OnContent="" IsOn="{x:Bind ProportionalOffset, Mode=TwoWay}" AutomationProperties.Name="Proportional offset" /></Grid>
                     </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </DataTemplate>

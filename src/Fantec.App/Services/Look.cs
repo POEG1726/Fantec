@@ -1,6 +1,7 @@
 using Fantec.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
@@ -21,10 +22,43 @@ public static class Look
     /// <summary>For scroll viewers and rows: a null background is not hit by the pointer, so the wheel over a gap would miss the list.</summary>
     public static Brush Clear => new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
-    /// <summary>Loaded handler for combo boxes: hides the accent pill the template shows on keyboard focus (its colour cannot be overridden by key).</summary>
+    /// <summary>
+    /// Loaded handler for combo boxes: hides the accent pill the template shows on keyboard focus (its colour cannot be
+    /// overridden by key), and makes the drop-down open below the box.
+    /// </summary>
     public static void HidePill(object sender, RoutedEventArgs e)
     {
-        if (sender is DependencyObject root && Find(root, "Pill") is UIElement pill) pill.Visibility = Visibility.Collapsed;
+        if (sender is not ComboBox combo) return;
+        if (Find(combo, "Pill") is UIElement pill) pill.Visibility = Visibility.Collapsed;
+        if (Find(combo, "Popup") is Popup popup) popup.ShouldConstrainToRootBounds = true;     // inside the window, where it can be placed
+        combo.DropDownOpened -= PlaceDropDown;           // Loaded comes again after the card is moved
+        combo.DropDownOpened += PlaceDropDown;
+    }
+
+    /// <summary>The title bar's height: drop-downs stay below it.</summary>
+    public static double TopLimit { get; set; }
+
+    // WinUI puts the selected item over the box, so a long list reaches up, over the title bar. Instead the list starts
+    // below the box; without room there it moves up only as far as it must, never above the title bar.
+    private static void PlaceDropDown(object? sender, object e)
+    {
+        if (sender is not ComboBox combo || Find(combo, "Popup") is not Popup { Child: FrameworkElement list } popup) return;
+        list.Opacity = 0;                                // not seen in WinUI's place for a frame
+        combo.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            PlaceDropDown(combo, popup, list);
+            list.Opacity = 1;
+        });
+    }
+
+    private static void PlaceDropDown(ComboBox combo, Popup popup, FrameworkElement list)
+    {
+        if (!combo.IsDropDownOpen || combo.XamlRoot is not { } root || list.ActualHeight <= 0) return;
+        var box = combo.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, combo.ActualHeight)).Y;
+        var shown = list.TransformToVisual(null).TransformPoint(default).Y;
+        var bottom = root.Size.Height - 8;
+        var top = box + list.ActualHeight <= bottom ? box : Math.Max(TopLimit, bottom - list.ActualHeight);
+        popup.VerticalOffset += top - shown;
     }
 
     /// <summary>

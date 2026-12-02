@@ -22,6 +22,7 @@ public sealed partial class CardGrid : Panel
     // Set when the order changes; only then do moved cards slide. Other moves, such as a card above growing, stay instant.
     private bool _reordered;
     private Rect[] _slots = [];
+    private int _columns = 1;
     private Dictionary<UIElement, Point> _origins = [];
     private readonly Dictionary<UIElement, (Point From, long Started)> _sliding = [];
     private bool _hooked;
@@ -101,6 +102,7 @@ public sealed partial class CardGrid : Panel
         foreach (var gone in _sliding.Keys.Where(card => !origins.ContainsKey(card)).ToList()) _sliding.Remove(gone);
         Hook();
         _slots = slots;
+        _columns = columns;
         _origins = origins;
         _reordered = false;
         if (_dragged is not null) Follow();
@@ -120,7 +122,7 @@ public sealed partial class CardGrid : Panel
         _pointer = pointer;
         _dragged = child;
         _from = _to = index;
-        Canvas.SetZIndex(child, 1);
+        Canvas.SetZIndex(child, 2);      // above a card still landing from the last drop
         child.Opacity = 0.8;
     }
 
@@ -158,7 +160,8 @@ public sealed partial class CardGrid : Panel
         card.ClearValue(UIElement.OpacityProperty);
         Slide(card, On ? Offset(card) : default);
         // It stays on top until it lands.
-        if (!_sliding.ContainsKey(card)) card.ClearValue(Canvas.ZIndexProperty);
+        if (_sliding.ContainsKey(card)) Canvas.SetZIndex(card, 1);
+        else card.ClearValue(Canvas.ZIndexProperty);
         InvalidateMeasure();
     }
 
@@ -168,20 +171,30 @@ public sealed partial class CardGrid : Panel
         Move(_dragged!, new Point(_pointer.X - _grab.X - origin.X, _pointer.Y - _grab.Y - origin.Y));
     }
 
-    // The slot whose centre is nearest the pointer, in the layout shown now.
+    // Columns never move, so the nearest one is taken. Rows move with the cards in them: the card enters another row once
+    // the pointer crosses that row's middle less half the card, which is the same point on the way back, so a resting
+    // pointer never flips between two slots. With equal heights this is the slot nearest the pointer.
     private int Nearest(Point pointer)
     {
-        var best = _to;
-        var distance = double.MaxValue;
-        for (var i = 0; i < _slots.Length; i++)
-        {
-            var dx = _slots[i].X + _slots[i].Width / 2 - pointer.X;
-            var dy = _slots[i].Y + _slots[i].Height / 2 - pointer.Y;
-            if (dx * dx + dy * dy >= distance) continue;
-            distance = dx * dx + dy * dy;
-            best = i;
-        }
-        return best;
+        if (_slots.Length == 0) return _to;
+        var width = _slots[0].Width;
+        var column = Math.Clamp((int)Math.Round((pointer.X - width / 2) / (width + Spacing)), 0, _columns - 1);
+        var half = (_dragged!.DesiredSize.Height + Spacing) / 2;
+        var rows = (_slots.Length + _columns - 1) / _columns;
+        var row = Math.Min(_to, _slots.Length - 1) / _columns;
+        var target = row;
+        for (var r = row + 1; r < rows && pointer.Y > Middle(r) - half; r++) target = r;
+        if (target == row)
+            for (var r = row - 1; r >= 0 && pointer.Y < Middle(r) + half; r--) target = r;
+        return Math.Min(target * _columns + column, _slots.Length - 1);
+    }
+
+    private double Middle(int row)
+    {
+        var start = row * _columns;
+        double height = 0;
+        for (var i = start; i < Math.Min(start + _columns, _slots.Length); i++) height = Math.Max(height, _slots[i].Height);
+        return _slots[start].Y + height / 2;
     }
 
     private void Slide(UIElement card, Point from)

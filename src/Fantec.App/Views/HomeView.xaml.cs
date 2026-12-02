@@ -13,7 +13,6 @@ namespace Fantec.App.Views;
 public sealed partial class HomeView : UserControl
 {
     private Session _session = null!;
-    private readonly ObservableCollection<SensorTile> _tiles = [];
     private readonly ObservableCollection<FanRow> _mainFans = [];
     private readonly ObservableCollection<FanRow> _hiddenFans = [];
     private readonly ObservableCollection<CurveRow> _curves = [];
@@ -26,7 +25,6 @@ public sealed partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
-        Tiles.ItemsSource = _tiles;
         MainFans.ItemsSource = _mainFans;
         HiddenFans.ItemsSource = _hiddenFans;
         CurveList.ItemsSource = _curves;
@@ -48,11 +46,6 @@ public sealed partial class HomeView : UserControl
     private void LoadDocument()
     {
         var document = _session.Document;
-        // Nothing pinned yet: show the first temperature of every group.
-        var pinned = document.Settings.PinnedSensors.Count > 0 ? document.Settings.PinnedSensors
-            : [.. _session.Snapshot.Sensors.Where(x => x.Kind == SensorKind.Temperature).GroupBy(x => x.Group).Take(6).Select(g => g.First().Id)];
-        Sync(_tiles, pinned, t => t.Id, id => new SensorTile(id));
-
         var choices = new List<Choice> { new(null, "No curve"), new(FanRow.ManualId, "Manual") };
         choices.AddRange(document.Curves.Select(c => new Choice(c.Id, c.Name)));
         foreach (var fan in document.Fans)
@@ -78,9 +71,6 @@ public sealed partial class HomeView : UserControl
     private void UpdateLive()
     {
         var snapshot = _session.Snapshot;
-        foreach (var tile in _tiles) tile.Update(_session);
-        SensorCount.Text = $"{snapshot.Sensors.Count(s => s.Kind == SensorKind.Temperature)} total";
-
         var readings = snapshot.Fans.ToDictionary(f => f.Id);
         var ordered = _session.Document.Fans.OrderBy(f => f.Order).ToList();
         bool Hidden(Fan f) => readings.TryGetValue(f.Id, out var r)
@@ -90,10 +80,11 @@ public sealed partial class HomeView : UserControl
         foreach (var row in _mainFans.Concat(_hiddenFans)) row.Update(readings.GetValueOrDefault(row.Id));
         NoFans.Text = _hiddenFans.Count == 0
             ? "No controllable fans found. Motherboard and CPU access needs the PawnIO driver from pawnio.eu. Install it and restart the PC."
-            : "No paired fans yet. Use Pair at the top right to match fans with their speed sensors, or open the hidden group below.";
+            : "No paired fans yet. Use Pair in the title bar to match fans with their speed sensors, or open the hidden group below.";
         NoFans.Visibility = _mainFans.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HiddenToggle.Visibility = _hiddenFans.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         HiddenLabel.Text = $"Hidden ({_hiddenFans.Count})";
+        FanCount.Text = _mainFans.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
         var curveReadings = snapshot.Curves.ToDictionary(c => c.Id);
         foreach (var row in _curves)
@@ -328,15 +319,53 @@ public sealed partial class HomeView : UserControl
             row.Choice = choice;
     }
 
+    private void OnComboLoaded(object sender, RoutedEventArgs e) => Look.HidePill(sender, e);
+
     private void OnManualReleased(object sender, PointerRoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as FanRow)?.CommitManual();
     private void OnManualKeyUp(object sender, KeyRoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as FanRow)?.CommitManual();
 
-    private async void OnFanDetails(object sender, RoutedEventArgs e)
+    // Menu items are not in the card's tree, so the opening menu hands each item its fan through Tag.
+    private void OnFanMenuOpening(object sender, object e)
     {
-        if ((sender as FrameworkElement)?.DataContext is FanRow row) await FanDialog.ShowAsync(_session, row.Id, XamlRoot);
+        var menu = (MenuFlyout)sender;
+        var row = (menu.Target as FrameworkElement)?.DataContext as FanRow;
+        foreach (var item in menu.Items.OfType<MenuFlyoutItem>())
+        {
+            item.Tag = row;
+            if (item.Text is "Hide" or "Show") item.Text = _session.Fan(row?.Id)?.Hidden == true ? "Show" : "Hide";
+        }
     }
 
-    private void OnAllSensors(object sender, RoutedEventArgs e) => SensorsRequested?.Invoke(null);
+    private static FanRow? MenuFan(object sender) => (sender as FrameworkElement)?.Tag as FanRow;
+
+    private async void OnFanDetails(object sender, RoutedEventArgs e)
+    {
+        if (MenuFan(sender) is { } row) await FanDialog.ShowAsync(_session, row.Id, XamlRoot);
+    }
+
+    private async void OnRenameFan(object sender, RoutedEventArgs e)
+    {
+        if (MenuFan(sender) is not { } row || _session.Fan(row.Id) is not { } fan) return;
+        var box = new TextBox { Text = fan.DisplayName, Width = 320, MaxLength = 40 };
+        if (await Dialogs.Create(XamlRoot, "Rename fan", box, "Rename", "Cancel").OpenAsync() == ContentDialogResult.Primary && box.Text.Trim().Length > 0
+            && _session.Fan(row.Id) is { } current)
+            await _session.EditAsync(c => c.UpsertFanAsync(current with { Name = box.Text.Trim() }));
+    }
+
+    private async void OnHideFan(object sender, RoutedEventArgs e)
+    {
+        if (MenuFan(sender) is { } row && _session.Fan(row.Id) is { } fan) await _session.EditAsync(c => c.UpsertFanAsync(fan with { Hidden = !fan.Hidden }));
+    }
+
+    private async void OnIdentifyFan(object sender, RoutedEventArgs e)
+    {
+        if (MenuFan(sender) is { } row) await _session.RunAsync(() => _session.Client.OverrideFanAsync(row.Id, 100, 5));
+    }
+
+    private void OnToggleFanDetails(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FanRow row) row.Expanded = !row.Expanded;
+    }
 
     private void OnToggleHidden(object sender, RoutedEventArgs e)
     {

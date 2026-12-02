@@ -106,6 +106,7 @@ public static class Dialogs
         if (primary is not null) dialog.PrimaryButtonText = primary;
         dialog.Resources["ContentDialogMaxWidth"] = width + 80;
         dialog.Resources["ContentDialogMaxHeight"] = 760d;
+        Theming.ApplyControlLook(dialog.Resources);
         return dialog;
     }
 

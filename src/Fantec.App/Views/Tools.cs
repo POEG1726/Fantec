@@ -106,6 +106,7 @@ public static class BiosPanel
             grid.ColumnDefinitions.Add(new() { Width = new(140) });
             grid.Children.Add(FormRow.Combo(header.Name, fans, null, v => assignments[header.Id] = (v, assignments[header.Id].Source), width: 180));
             var source = new ComboBox { ItemsSource = header.Sources.ToList(), SelectedIndex = 0, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch };
+            source.Loaded += Look.HidePill;
             source.SelectionChanged += (_, _) => assignments[header.Id] = (assignments[header.Id].Fan, (string)source.SelectedItem);
             Grid.SetColumn(source, 1);
             grid.Children.Add(source);

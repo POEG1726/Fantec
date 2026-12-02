@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(IFantecClient client)
     {
         InitializeComponent();
+        Theming.ApplyControlLook(Root.Resources);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -64,6 +65,12 @@ public sealed partial class MainWindow : Window
             Root.KeyboardAccelerators.Add(key);
         }
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        foreach (var bar in new[] { DraftBar, ErrorBar, ConnectionBar, EventBar })
+        {
+            // A closed InfoBar still takes its margin, so it is collapsed while closed.
+            bar.Visibility = bar.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+            bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, _) => ((InfoBar)s).Visibility = ((InfoBar)s).IsOpen ? Visibility.Visible : Visibility.Collapsed);
+        }
         Root.Loaded += async (_, _) => await _session.StartAsync();
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);

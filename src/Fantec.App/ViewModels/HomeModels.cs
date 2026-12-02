@@ -6,35 +6,22 @@ using Windows.Foundation;
 
 namespace Fantec.App.ViewModels;
 
-public sealed partial class SensorTile(string id) : Observable
-{
-    private string _name = "", _value = "–", _range = "";
-    public string Id { get; } = id;
-    public string Name { get => _name; set => Set(ref _name, value); }
-    public string Value { get => _value; set => Set(ref _value, value); }
-    public string Range { get => _range; set => Set(ref _range, value); }
-
-    public void Update(Session session)
-    {
-        var sensor = session.Sensor(Id);
-        Name = session.SensorName(Id);
-        Value = session.Temperature(sensor?.Value);
-        Range = sensor is null ? "" : $"{session.TemperatureShort(sensor.Min)} – {session.TemperatureShort(sensor.Max)}";
-    }
-}
-
 public sealed record Choice(string? Id, string Name)
 {
     public override string ToString() => Name;
 }
 
+public enum FanState { Ok, Manual, Firmware, Alert }
+
 public sealed partial class FanRow(string id, Session session) : Observable
 {
     public const string ManualId = "\u0001manual";
 
-    private string _name = "", _duty = "–", _rpm = "–", _offset = "", _stepUp = "", _stepDown = "", _minimum = "", _status = "";
-    private bool _enabled, _highlighted, _isManual, _alert;
-    private double _dutyValue, _manualDuty;
+    private string _name = "", _duty = "–", _rpm = "–", _stateText = "–";
+    private string? _status;
+    private bool _enabled, _highlighted, _isManual, _expanded, _proportional;
+    private double _dutyValue, _manualDuty, _stepUp, _stepDown, _start, _stop, _offset, _minimum, _maximum;
+    private FanState _state = FanState.Firmware;
     private IReadOnlyList<Choice> _choices = [];
     private Choice? _choice;
     private bool _loading;
@@ -43,20 +30,50 @@ public sealed partial class FanRow(string id, Session session) : Observable
     public string Name { get => _name; private set => Set(ref _name, value); }
     public string Duty { get => _duty; private set => Set(ref _duty, value); }
     public string Rpm { get => _rpm; private set => Set(ref _rpm, value); }
-    public string Offset { get => _offset; private set => Set(ref _offset, value); }
-    public string StepUp { get => _stepUp; private set => Set(ref _stepUp, value); }
-    public string StepDown { get => _stepDown; private set => Set(ref _stepDown, value); }
-    public string Minimum { get => _minimum; private set => Set(ref _minimum, value); }
-    public string Status { get => _status; private set => Set(ref _status, value); }
+    public string? Status { get => _status; private set => Set(ref _status, value); }
+    public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
+    public FanState State { get => _state; private set { if (Set(ref _state, value)) Raise(nameof(Alert)); } }
+    public bool Alert => State == FanState.Alert;
     public double DutyValue { get => _dutyValue; private set => Set(ref _dutyValue, value); }
     public bool IsManual { get => _isManual; private set { if (Set(ref _isManual, value)) { Raise(nameof(ManualVisibility)); Raise(nameof(BarVisibility)); } } }
     public Visibility ManualVisibility => IsManual ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BarVisibility => IsManual ? Visibility.Collapsed : Visibility.Visible;
-    public double RowOpacity => Highlighted ? 1 : 0;
-    public bool Alert { get => _alert; private set { if (Set(ref _alert, value)) Raise(nameof(AlertVisibility)); } }
-    public Visibility AlertVisibility => Alert ? Visibility.Visible : Visibility.Collapsed;
-    public bool Highlighted { get => _highlighted; set { if (Set(ref _highlighted, value)) Raise(nameof(RowOpacity)); } }
+    public bool Highlighted { get => _highlighted; set => Set(ref _highlighted, value); }
     public IReadOnlyList<Choice> Choices { get => _choices; private set => Set(ref _choices, value); }
+
+    public bool Expanded
+    {
+        get => _expanded;
+        set { if (Set(ref _expanded, value)) { Raise(nameof(DetailsVisibility)); Raise(nameof(ChevronGlyph)); } }
+    }
+    public Visibility DetailsVisibility => Expanded ? Visibility.Visible : Visibility.Collapsed;
+    public string ChevronGlyph => Expanded ? "" : "";
+
+    public double StepUpValue { get => _stepUp; set { if (Set(ref _stepUp, value)) Commit(value, f => f.StepUp, f => f with { StepUp = value }); } }
+    public double StepDownValue { get => _stepDown; set { if (Set(ref _stepDown, value)) Commit(value, f => f.StepDown, f => f with { StepDown = value }); } }
+    public double StartValue { get => _start; set { if (Set(ref _start, value)) Commit(value, f => f.StartDuty, f => f with { StartDuty = value }); } }
+    public double StopValue { get => _stop; set { if (Set(ref _stop, value)) Commit(value, f => f.StopDuty, f => f with { StopDuty = value }); } }
+    public double OffsetValue { get => _offset; set { if (Set(ref _offset, value)) Commit(value, f => f.Offset, f => f with { Offset = value }); } }
+    public double MinimumValue { get => _minimum; set { if (Set(ref _minimum, value)) Commit(value, f => f.MinDuty, f => f with { MinDuty = value }); } }
+    public double MaximumValue { get => _maximum; set { if (Set(ref _maximum, value)) Commit(value, f => f.MaxDuty, f => f with { MaxDuty = value }); } }
+
+    public bool ProportionalOffset
+    {
+        get => _proportional;
+        set
+        {
+            if (!Set(ref _proportional, value) || _loading || session.Fan(Id) is not { } fan) return;
+            var mode = value ? OffsetMode.Proportional : OffsetMode.Absolute;
+            if (fan.OffsetMode != mode) _ = session.EditAsync(c => c.UpsertFanAsync(fan with { OffsetMode = mode }));
+        }
+    }
+
+    // A reload sets the same value again, which is ignored, so loading never writes back.
+    private void Commit(double value, Func<Fan, double> current, Func<Fan, Fan> change)
+    {
+        if (_loading || double.IsNaN(value) || session.Fan(Id) is not { } fan || current(fan) == value) return;
+        _ = session.EditAsync(c => c.UpsertFanAsync(change(fan)));
+    }
 
     public bool Enabled
     {
@@ -100,10 +117,14 @@ public sealed partial class FanRow(string id, Session session) : Observable
         var wanted = fan.ManualDuty is not null ? ManualId : fan.CurveId;
         Choice = choices.FirstOrDefault(c => c.Id == wanted) ?? choices[0];
         Raise(nameof(Choice));
-        Offset = fan.Offset == 0 ? "0" : $"{fan.Offset:+0.#;−0.#}{(fan.OffsetMode == OffsetMode.Proportional ? " % rel" : " %")}";
-        StepUp = $"{fan.StepUp:0.#} %/s";
-        StepDown = $"{fan.StepDown:0.#} %/s";
-        Minimum = $"{(fan.Role == FanRole.Pump ? Math.Max(fan.MinDuty, session.Document.Settings.PumpMinimumDuty) : fan.MinDuty):0.#} %";
+        StepUpValue = fan.StepUp;
+        StepDownValue = fan.StepDown;
+        StartValue = fan.StartDuty;
+        StopValue = fan.StopDuty;
+        OffsetValue = fan.Offset;
+        MinimumValue = fan.MinDuty;
+        MaximumValue = fan.MaxDuty;
+        ProportionalOffset = fan.OffsetMode == OffsetMode.Proportional;
         _loading = false;
     }
 
@@ -112,14 +133,27 @@ public sealed partial class FanRow(string id, Session session) : Observable
         Duty = reading?.Status == FanStatus.Firmware ? reading.Actual is { } a ? $"{a:0} %" : "Auto" : reading?.Duty is { } d ? $"{d:0} %" : "–";
         DutyValue = reading?.Duty ?? reading?.Actual ?? 0;
         Rpm = reading?.Rpm is { } rpm ? $"{rpm:0} RPM" : "–";
-        Alert = reading?.Status is FanStatus.Stalled or FanStatus.SensorMissing or FanStatus.Critical or FanStatus.ControlFailed;
+        (StateText, State) = reading?.Status switch
+        {
+            FanStatus.Following => ("Following", FanState.Ok),
+            FanStatus.Manual => ("Manual", FanState.Manual),
+            FanStatus.Firmware => ("Motherboard", FanState.Firmware),
+            FanStatus.Override => ("Override", FanState.Ok),
+            FanStatus.Boost => ("Boost", FanState.Ok),
+            FanStatus.Calibrating => ("Calibrating", FanState.Ok),
+            FanStatus.Stalled => ("Stalled", FanState.Alert),
+            FanStatus.SensorMissing => ("Sensor missing", FanState.Alert),
+            FanStatus.Critical => ("Critical", FanState.Alert),
+            FanStatus.ControlFailed => ("Control failed", FanState.Alert),
+            _ => ("–", FanState.Firmware),
+        };
         Status = reading?.Status switch
         {
             FanStatus.Stalled => "Fan is not spinning",
             FanStatus.SensorMissing => "Temperature source is missing, running at 100 %",
             FanStatus.Critical => "Critical temperature, running at 100 %",
             FanStatus.ControlFailed => reading.Actual is { } at ? $"The fan does not follow its setting, running at {at:0} %" : "The fan does not follow its setting",
-            _ => "",
+            _ => null,
         };
     }
 }

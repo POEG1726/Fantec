@@ -48,6 +48,7 @@ public static class FormRow
     public static Grid Combo<T>(string label, IReadOnlyList<(T Value, string Name)> items, T selected, Action<T> changed, string? help = null, double width = 132)
     {
         var combo = new ComboBox { Width = width, FontSize = 13 };
+        combo.Loaded += Services.Look.HidePill;
         foreach (var item in items) combo.Items.Add(item.Name);
         combo.SelectedIndex = Math.Max(-1, items.ToList().FindIndex(i => EqualityComparer<T>.Default.Equals(i.Value, selected)));
         combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) changed(items[combo.SelectedIndex].Value); };

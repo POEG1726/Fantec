@@ -36,6 +36,33 @@ public static class Theming
         });
     }
 
+    /// <summary>
+    /// Flat borders, dark off toggles, thin sky-blue sliders, no focus frame on combo boxes. The stock control styles do not
+    /// see these keys at app level, so they go into the resources of the window root and of every dialog.
+    /// </summary>
+    public static void ApplyControlLook(ResourceDictionary resources)
+    {
+        var line = Color.FromArgb(255, 0xDF, 0xE1, 0xE4);
+        var off = Color.FromArgb(255, 0x4A, 0x4D, 0x52);
+        var sky = Color.FromArgb(255, 0x0E, 0xA5, 0xE9);
+        void Set(Color color, params string[] keys) { foreach (var key in keys) resources[key] = new SolidColorBrush(color); }
+        Set(line, "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed",
+            "ComboBoxBorderBrush", "ComboBoxBorderBrushPointerOver", "ComboBoxBorderBrushPressed",
+            "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "SliderTrackFill", "SliderTrackFillPointerOver", "SliderTrackFillPressed");
+        Set(Colors.White, "ComboBoxBackground", "TextControlBackground");
+        Set(off, "ToggleSwitchStrokeOff", "ToggleSwitchStrokeOffPointerOver", "ToggleSwitchStrokeOffPressed",
+            "ToggleSwitchKnobFillOff", "ToggleSwitchKnobFillOffPointerOver", "ToggleSwitchKnobFillOffPressed");
+        Set(sky, "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
+            "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed");
+        Set(Colors.Transparent, "ComboBoxBackgroundBorderBrushFocused");
+        resources["ToggleSwitchOuterBorderStrokeThickness"] = 2d;
+        resources["ProgressBarTrackHeight"] = 4d;
+        resources["ProgressBarMinHeight"] = 4d;
+        resources["SliderTrackThemeHeight"] = 4d;
+        resources["SliderHorizontalThumbWidth"] = 14d;
+        resources["SliderHorizontalThumbHeight"] = 14d;
+    }
+
     public static void ApplyCaption(AppWindow window)
     {
         var bar = window.TitleBar;

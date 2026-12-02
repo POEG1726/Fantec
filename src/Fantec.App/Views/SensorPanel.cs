@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Fantec.App.Views;
 
-/// <summary>Centred overlay: browse and pin sensors, choose the source of a curve, create custom sensors.</summary>
+/// <summary>Centred overlay: browse sensors, choose the source of a curve, create custom sensors.</summary>
 public sealed partial class SensorPanel : UserControl
 {
     private enum Mode { Browse, Pick, Edit }
@@ -102,14 +102,14 @@ public sealed partial class SensorPanel : UserControl
     {
         Mode.Edit => _sources.Contains(id),
         Mode.Pick => CurveShape.SourceOf(_session.Curve(_curveId)) == id,
-        _ => _session.Document.Settings.PinnedSensors.Contains(id),
+        _ => false,
     };
 
     private string ActionName(bool active) => _mode switch
     {
         Mode.Edit => active ? "Added" : "Add",
         Mode.Pick => active ? "In use" : "Use",
-        _ => active ? "Pinned" : "Pin",
+        _ => "",
     };
 
     private void Build(bool force)
@@ -161,7 +161,7 @@ public sealed partial class SensorPanel : UserControl
         grid.Children.Add(name);
         grid.Children.Add(value);
         grid.Children.Add(range);
-        grid.Children.Add(action);
+        if (_mode != Mode.Browse) grid.Children.Add(action);
         if (_mode == Mode.Browse) grid.Children.Add(more);
         _list.Children.Add(grid);
         _rows.Add((sensor, name, value, range, action));
@@ -211,11 +211,6 @@ public sealed partial class SensorPanel : UserControl
     {
         switch (_mode)
         {
-            case Mode.Browse:
-                var s = _session.Document.Settings;
-                IReadOnlyList<string> pins = s.PinnedSensors.Contains(id) ? [.. s.PinnedSensors.Where(p => p != id)] : [.. s.PinnedSensors, id];
-                await _session.EditAsync(c => c.UpdateSettingsAsync(s with { PinnedSensors = pins }));
-                break;
             case Mode.Pick:
                 if (_session.Curve(_curveId) is { } curve && await _session.EditAsync(c => c.UpsertCurveAsync(CurveShape.WithSource(curve, id))))
                     CloseRequested?.Invoke();

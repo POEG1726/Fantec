@@ -93,6 +93,7 @@ public static class SetupDialog
                     _ = session.EditAsync(c => c.UpsertFanAsync(f with { Name = text }));
             };
             var role = new ComboBox { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { "Case fan", "CPU cooler fan", "Water pump", "GPU fan" }, SelectedIndex = (int)fan.Role };
+            role.Loaded += Look.HidePill;
             role.SelectionChanged += (_, _) =>
             {
                 if (session.Fan(id) is { } f && (int)f.Role != role.SelectedIndex)

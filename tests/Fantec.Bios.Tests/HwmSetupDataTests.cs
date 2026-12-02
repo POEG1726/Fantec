@@ -268,16 +268,113 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void MixRequiresAllTemperatureCurvesToShareTheSelectedSource()
+    public void MixLeavesOutInputsOnAnotherSource()
     {
         var flat = new FlatCurve { Id = "flat", Name = "Floor", Value = 45 };
         var source = Linear with { Id = "source" };
         var nested = new MixCurve { Id = "nested", Name = "Nested", Function = MixFunction.Min, CurveIds = ["source", "flat"] };
         var mix = new MixCurve { Id = "curve", Name = "Mixed", Function = MixFunction.Max, CurveIds = ["nested", "source"] };
-        Assert.Null(Plan(mix, source, flat, nested).Refusal);
-        var refusal = Plan(mix, source with { SourceId = "temp.board.system" }, flat, nested).Refusal;
-        Assert.Contains("does not map", refusal);
+        var header = Plan(mix, source, flat, nested);
+        Assert.Null(header.Refusal);
+        Assert.Empty(LeftOut(header));
+        // The System curve is left out of both mixes, so only the flat floor remains.
+        header = Plan(mix, source with { SourceId = "temp.board.system" }, flat, nested);
+        Assert.Null(header.Refusal);
+        Assert.Equal("For 'Fan', 'CPU' is left out: 'temp.board.system' uses System, not CPU Core.", Assert.Single(LeftOut(header)));
+        Assert.All(header.Points, point => Assert.InRange(point.Value, 45, 49));
         Assert.Contains("cycle", Plan(mix with { CurveIds = ["curve"] }).Refusal);
+    }
+
+    [Fact]
+    public void ExportsTheReadablePartOfThisPcsCpuAndMemoryMix()
+    {
+        SensorReading[] sensors =
+        [
+            new() { Id = "/amdcpu/0/temperature/2", Name = "Core (Tctl/Tdie)", Group = "CPU" },
+            new() { Id = "/ram/0/temperature/0", Name = "DIMM #1", Group = "Memory" },
+            new() { Id = "/ram/0/temperature/1", Name = "DIMM #2", Group = "Memory" }
+        ];
+        CustomSensor[] custom =
+        [
+            new TimeAverageSensor { Id = "cpu-avg", Name = "CPU Tctl 5 s average", SourceId = "/amdcpu/0/temperature/2", Seconds = 5 },
+            new MixSensor { Id = "dimm-max", Name = "DIMM max", SourceIds = ["/ram/0/temperature/0", "/ram/0/temperature/1"] }
+        ];
+        var cpu = new GraphCurve
+        {
+            Id = "cpu", Name = "CPU", SourceId = "cpu-avg", Points = [new(40, 25), new(60, 40), new(75, 70), new(85, 100)]
+        };
+        var memory = new GraphCurve
+        {
+            Id = "cpu-dimm", Name = "CPU fans for memory", SourceId = "dimm-max", Points = [new(30, 30), new(50, 60), new(70, 100)]
+        };
+        var mix = new MixCurve { Id = "cpu-fan", Name = "CPU fans", Function = MixFunction.Max, CurveIds = ["cpu", "cpu-dimm"] };
+        var doc = new Document
+        {
+            Fans = [BoardFan(0, "CPU Fan") with { Name = "CPU Fans", CurveId = "cpu-fan" }],
+            Curves = [cpu, memory, mix],
+            CustomSensors = custom
+        };
+        var header = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers);
+        Assert.Null(header.Refusal);
+        Assert.Equal("CPU Core", header.Source);
+        Assert.Equal("For 'CPU Fans', 'CPU fans for memory' is left out: 'DIMM max' has no BIOS temperature source.",
+            Assert.Single(LeftOut(header)));
+        var alone = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId,
+            doc with { Fans = [doc.Fans[0] with { CurveId = "cpu" }] }, null, null, sensors).Headers);
+        Assert.Equal(4, header.Points.Count);
+        Assert.Equal(alone.Points, header.Points);
+    }
+
+    [Fact]
+    public void RefusesAMixWithNoReadableInput()
+    {
+        SensorReading[] sensors =
+        [
+            new() { Id = "/ram/0/temperature/0", Name = "DIMM #1", Group = "Memory" },
+            new() { Id = "/gpu-nvidia/0/temperature/0", Name = "GPU Core", Group = "GPU" }
+        ];
+        var mix = new MixCurve { Id = "curve", Name = "Mixed", Function = MixFunction.Max, CurveIds = ["dimm", "gpu"] };
+        var doc = new Document
+        {
+            Fans = [BoardFan(0, "CPU Fan")],
+            Curves = [mix, Linear with { Id = "dimm", SourceId = "/ram/0/temperature/0" }, Linear with { Id = "gpu", SourceId = "/gpu-nvidia/0/temperature/0" }]
+        };
+        var refusal = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers).Refusal;
+        Assert.Contains("'DIMM #1' has no BIOS", refusal);
+        Assert.Contains("'GPU Core' has no BIOS", refusal);
+    }
+
+    [Fact]
+    public void MixKeepsAFlatInputBesideACpuCurve()
+    {
+        var flat = new FlatCurve { Id = "flat", Name = "Floor", Value = 50 };
+        var mix = new MixCurve { Id = "curve", Name = "Mixed", Function = MixFunction.Max, CurveIds = ["source", "flat"] };
+        var header = Plan(mix, Linear with { Id = "source" }, flat);
+        Assert.Null(header.Refusal);
+        Assert.Empty(LeftOut(header));
+        Assert.All(header.Points, point => Assert.True(point.Value >= 50));
+        Assert.True(header.Points[^1].Value >= 90);
+    }
+
+    [Fact]
+    public void AutomaticPlanPicksTheSourceMostInputsUse()
+    {
+        var mix = new MixCurve { Id = "curve", Name = "Mixed", Function = MixFunction.Max, CurveIds = ["cpu", "system-1", "system-2"] };
+        var doc = new Document
+        {
+            Fans = [BoardFan(3, "System Fan #1")],
+            Curves =
+            [
+                mix, Linear with { Id = "cpu", Name = "Processor" },
+                Linear with { Id = "system-1", Name = "Case 1", SourceId = "temp.board.system" },
+                Linear with { Id = "system-2", Name = "Case 2", SourceId = "temp.board.system", MaxValue = 70 }
+            ]
+        };
+        var header = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null).Headers);
+        Assert.Null(header.Refusal);
+        Assert.Equal("System", header.Source);
+        Assert.Equal("For 'System Fan #1', 'Processor' is left out: 'temp.cpu.package' uses CPU Core, not System.",
+            Assert.Single(LeftOut(header)));
     }
 
     [Fact]
@@ -379,7 +476,10 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Equal("System", plans["system-fan-1"].Source);
         Assert.Contains("GPU Core", plans["system-fan-2"].Refusal);
         Assert.Contains("no BIOS", plans["system-fan-2"].Refusal);
-        Assert.Contains("different BIOS", plans["system-fan-3"].Refusal);
+        // One input on each source: the first one wins and the other is left out.
+        Assert.Null(plans["system-fan-3"].Refusal);
+        Assert.Equal("CPU Core", plans["system-fan-3"].Source);
+        Assert.Contains("uses System, not CPU Core", Assert.Single(LeftOut(plans["system-fan-3"])));
         Assert.Null(plans["system-fan-4"].Refusal);
         Assert.Equal("CPU Core", plans["system-fan-4"].Source);
     }
@@ -453,6 +553,9 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
     };
 
     private static byte ByteAt(long field, int index) => (byte)(field >> (index * 8));
+
+    private static IEnumerable<string> LeftOut(BiosHeaderPlan header) =>
+        header.Warnings.Where(warning => warning.Contains(" is left out: ", StringComparison.Ordinal));
 
     private static BiosAssignment CpuAssignment() => new("cpu-fan-1", "fan", "CPU Core");
 

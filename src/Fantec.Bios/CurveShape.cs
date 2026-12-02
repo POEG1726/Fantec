@@ -34,13 +34,17 @@ internal sealed class CurveShape
         return double.Lerp(left.Value, right.Value, fraction);
     }
 
-    public static CurveShape FromFan(Fan fan, Document document, string source, IReadOnlyList<SensorReading>? sensors)
+    // Mixes keep the inputs the BIOS can read with this source; each one left out is added to leftOut.
+    public static CurveShape FromFan(Fan fan, Document document, string source, IReadOnlyList<SensorReading>? sensors,
+        List<string> leftOut)
     {
         var stack = new HashSet<string>(StringComparer.Ordinal);
-        var completed = new Dictionary<string, CurveShape>(StringComparer.Ordinal);
+        var completed = new Dictionary<string, CurveShape?>(StringComparer.Ordinal);
+        var reasons = new List<string>();
         var shape = fan.ManualDuty is double manual
             ? Constant(manual)
-            : Resolve(fan.CurveId ?? throw new ExportRefusal("The fan needs a curve or manual duty."));
+            : Resolve(fan.CurveId ?? throw new ExportRefusal("The fan needs a curve or manual duty.")) ??
+              throw new ExportRefusal($"The curve does not map to the BIOS source '{source}': {string.Join("; ", reasons)}.");
         if (!double.IsFinite(fan.Offset) || !double.IsFinite(fan.MinDuty) || !double.IsFinite(fan.MaxDuty) ||
             fan.MinDuty < 0 || fan.MaxDuty > 100 || fan.MinDuty > fan.MaxDuty)
             throw new ExportRefusal("The fan has invalid offset or duty bounds.");
@@ -53,7 +57,8 @@ internal sealed class CurveShape
             throw new ExportRefusal("The pump minimum duty must be within 0–100 percent.");
         return requested.Clamp(minimum, 100);
 
-        CurveShape Resolve(string id)
+        // Null when the curve depends only on sensors this source cannot follow.
+        CurveShape? Resolve(string id)
         {
             if (completed.TryGetValue(id, out var cached))
                 return cached;
@@ -68,14 +73,14 @@ internal sealed class CurveShape
                 var value = curve switch
                 {
                     FlatCurve flat => Constant(flat.Value),
-                    LinearCurve linear when linear.MinTemperature < linear.MaxTemperature => Shape(linear.SourceId,
+                    LinearCurve linear when linear.MinTemperature < linear.MaxTemperature => Shape(linear, linear.SourceId,
                         [new(linear.MinTemperature, linear.MinValue), new(linear.MaxTemperature, linear.MaxValue)]),
                     LinearCurve => throw new ExportRefusal("The linear curve's maximum temperature must exceed its minimum."),
-                    GraphCurve graph => Shape(graph.SourceId, graph.Points),
+                    GraphCurve graph => Shape(graph, graph.SourceId, graph.Points),
                     MixCurve mix => Mix(mix),
                     _ => throw new ExportRefusal($"'{curve.Name}' has a curve type this BIOS cannot represent.")
                 };
-                var result = value.Clamp(0, 100);
+                var result = value?.Clamp(0, 100);
                 completed.Add(id, result);
                 return result;
             }
@@ -85,18 +90,26 @@ internal sealed class CurveShape
             }
         }
 
-        CurveShape Shape(string? sourceId, IEnumerable<CurvePoint> points)
+        CurveShape? Shape(Curve curve, string? sourceId, IEnumerable<CurvePoint> points)
         {
-            if (!string.Equals(BiosSource(sourceId, document, sensors), source, StringComparison.Ordinal))
-                throw new ExportRefusal($"Source '{sourceId ?? "(none)"}' does not map to the selected BIOS source '{source}'.");
-            return FromPoints(points);
+            var mapped = BiosSource(sourceId, document, sensors);
+            if (mapped == source)
+                return FromPoints(points);
+            var name = SensorName(sourceId, document, sensors);
+            var reason = mapped is null ? $"'{name}' has no BIOS temperature source" : $"'{name}' uses {mapped}, not {source}";
+            reasons.Add(reason);
+            leftOut.Add($"For '{fan.DisplayName}', '{curve.Name}' is left out: {reason}.");
+            return null;
         }
 
-        CurveShape Mix(MixCurve mix)
+        CurveShape? Mix(MixCurve mix)
         {
             if (mix.CurveIds.Count == 0)
                 throw new ExportRefusal($"'{mix.Name}' has no inputs.");
-            var inputs = mix.CurveIds.Select(Resolve).ToArray();
+            // A mix left with no input is left out too; its inputs already said why.
+            var inputs = mix.CurveIds.Select(Resolve).OfType<CurveShape>().ToArray();
+            if (inputs.Length == 0)
+                return null;
             var breaks = new SortedSet<double>(inputs.SelectMany(input => input.Breaks));
             if (mix.Function is MixFunction.Min or MixFunction.Max)
             {
@@ -131,19 +144,16 @@ internal sealed class CurveShape
         }
     }
 
-    // The BIOS source the fan's curve reads, following mixes; null when no sensor is involved (flat curve, manual duty).
-    // Curves that cannot be exported are left for FromFan to refuse.
+    // The BIOS source used by most sensor curves under the fan's curve, the first in input order on a tie; null when
+    // none has one (flat curve, manual duty, or only unreadable sensors, which FromFan then refuses).
     public static string? SourceOf(Fan fan, Document document, IReadOnlyList<SensorReading>? sensors)
     {
-        var ids = new HashSet<string?>(StringComparer.Ordinal);
+        var sources = new List<string?>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (fan.ManualDuty is null)
             Collect(fan.CurveId);
-        var sources = ids.Select(id => BiosSource(id, document, sensors) ?? throw new ExportRefusal(
-            $"The curve uses '{sensors?.FirstOrDefault(s => s.Id == id)?.Name ?? document.CustomSensors.FirstOrDefault(s => s.Id == id)?.Name ?? id ?? "no sensor"}', which has no BIOS temperature source.")).Distinct().ToArray();
-        if (sources.Length > 1)
-            throw new ExportRefusal($"The curve combines sensors with different BIOS sources ({string.Join(", ", sources)}).");
-        return sources.FirstOrDefault();
+        return sources.OfType<string>().GroupBy(source => source).OrderByDescending(group => group.Count())
+            .FirstOrDefault()?.Key;
 
         void Collect(string? id)
         {
@@ -151,12 +161,16 @@ internal sealed class CurveShape
                 return;
             switch (document.Curves.FirstOrDefault(c => c.Id == id))
             {
-                case LinearCurve linear: ids.Add(linear.SourceId); break;
-                case GraphCurve graph: ids.Add(graph.SourceId); break;
+                case LinearCurve linear: sources.Add(BiosSource(linear.SourceId, document, sensors)); break;
+                case GraphCurve graph: sources.Add(BiosSource(graph.SourceId, document, sensors)); break;
                 case MixCurve mix: foreach (var input in mix.CurveIds) Collect(input); break;
             }
         }
     }
+
+    private static string SensorName(string? id, Document document, IReadOnlyList<SensorReading>? sensors) =>
+        sensors?.FirstOrDefault(s => s.Id == id)?.Name ?? document.CustomSensors.FirstOrDefault(s => s.Id == id)?.Name ??
+        id ?? "no sensor";
 
     private static CurveShape Constant(double value) => FromPoints([new(0, value), new(100, value)]);
 

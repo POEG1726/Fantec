@@ -122,9 +122,10 @@ public static class HwmSetupData
         if (critical is < PointsPerHeader - 1 or > 100)
             throw new ExportRefusal("The header has an invalid critical temperature for a four-point curve.");
 
-        var desired = CurveShape.FromFan(fan, document, source.Name, sensors);
+        var leftOut = new List<string>();
+        var desired = CurveShape.FromFan(fan, document, source.Name, sensors, leftOut);
         var fitted = FourPointFit.Fit(desired, (int)critical);
-        var warnings = new List<string>
+        var warnings = new List<string>(leftOut)
         {
             $"For '{fan.DisplayName}', the firmware retains its critical temperature ({critical} °C), PWM/DC mode and step times.",
             $"For '{fan.DisplayName}', MaxError is the largest static duty overshoot. Firmware safety responses, software hysteresis and timing are separate."

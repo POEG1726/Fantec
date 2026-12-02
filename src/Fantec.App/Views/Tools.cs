@@ -157,6 +157,14 @@ public static class BiosPanel
         var result = new TextBlock { Text = Describe(plan), FontSize = 13, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Margin = new(158, 0, 0, 0) };
         if (plan.Warnings.Count > 0) ToolTipService.SetToolTip(result, string.Join('\n', plan.Warnings));
         row.Children.Add(result);
+        // A left-out mix input changes what the BIOS does, so it is shown, not only in the tooltip.
+        var leftOut = plan.Warnings.Where(w => w.Contains(" is left out: ", StringComparison.Ordinal)).ToList();
+        if (leftOut.Count > 0)
+        {
+            var note = FormRow.Note(string.Join('\n', leftOut));
+            note.Margin = new(158, 0, 0, 0);
+            row.Children.Add(note);
+        }
         return row;
     }
 

@@ -106,6 +106,23 @@
                         </Flyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
+                <!-- Shown while the setup differs from its saved profile; a click saves it, like Ctrl+S. -->
+                <Button x:Name="UnsavedButton" Margin="8,0,0,0" Height="30" Padding="10,0,10,0" CornerRadius="15" BorderThickness="0" VerticalAlignment="Center"
+                        Visibility="Collapsed" Click="OnSaveChanges" SizeChanged="OnTitleBarSizeChanged" AutomationProperties.Name="Save unsaved changes">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="ButtonBackground" Color="#FFE7A8" />
+                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFDC85" />
+                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#F7CF6A" />
+                        <SolidColorBrush x:Key="ButtonForeground" Color="#6B4100" />
+                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#6B4100" />
+                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#6B4100" />
+                    </Button.Resources>
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Ellipse Width="8" Height="8" Fill="#E08600" VerticalAlignment="Center" />
+                        <TextBlock Text="Unsaved changes" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <FontIcon Glyph="&#xE74E;" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <StackPanel x:Name="HomeActions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                     <Rectangle Width="1" Height="20" Margin="8,0,10,0" Fill="{ThemeResource FBarInk}" Opacity="0.25" VerticalAlignment="Center" />
                     <Button x:Name="SetupButton" Style="{StaticResource TitleBarAction}" Click="OnSetup" ToolTipService.ToolTip="Assisted setup" AutomationProperties.Name="Setup">

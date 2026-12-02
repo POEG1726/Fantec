@@ -215,9 +215,19 @@ public sealed partial class MainWindow : Window
         if (s.BoostSecondsRemaining is > 0) parts.Add($"Boost {TimeSpan.FromSeconds(s.BoostSecondsRemaining.Value):m\\:ss}");
         if (s.Calibration.Running) parts.Add($"Calibrating {s.Calibration.Percent:0} %");
         if (s.Pairing.Running) parts.Add($"Pairing {s.Pairing.Percent:0} %");
-        if (_session.Document.HasUnsavedChanges) parts.Add("Unsaved changes");
         var status = string.Join("  ·  ", parts);
         if (StatusText.Text != status) StatusText.Text = status;     // once a second; an unchanged title bar stays untouched
+        var d = _session.Document;
+        var unsaved = d.HasUnsavedChanges ? Visibility.Visible : Visibility.Collapsed;
+        if (UnsavedButton.Visibility != unsaved)
+        {
+            UnsavedButton.Visibility = unsaved;
+            TitleBar.UpdateLayout();
+            UpdateTitleBar();       // the buttons after it moved
+        }
+        var target = d.ActiveSlot is { } slot ? d.Slots.FirstOrDefault(s => s.Index == slot)?.Name : null;
+        var tip = target is null ? "Save to a profile (Ctrl+S)" : $"Save to {target} (Ctrl+S)";
+        if (ToolTipService.GetToolTip(UnsavedButton) as string != tip) ToolTipService.SetToolTip(UnsavedButton, tip);
     }
 
     private async Task ShowSetupAsync()
@@ -277,7 +287,7 @@ public sealed partial class MainWindow : Window
         var bar = Pixels(TitleBar);
         bar.Width = Math.Max(0, bar.Width - AppWindow.TitleBar.RightInset);     // leave the minimize, maximize and close buttons alone
         input.SetRegionRects(NonClientRegionKind.Caption, [bar]);
-        input.SetRegionRects(NonClientRegionKind.Passthrough, [.. new FrameworkElement[] { ProfileButton, HomeActions, RefreshButton }.Select(Pixels)]);
+        input.SetRegionRects(NonClientRegionKind.Passthrough, [.. new FrameworkElement[] { ProfileButton, UnsavedButton, HomeActions, RefreshButton }.Select(Pixels)]);
     }
 
     private static Windows.Foundation.Rect BoundsOf(FrameworkElement element, UIElement relativeTo)
@@ -377,8 +387,17 @@ public sealed partial class MainWindow : Window
     private async void OnSaveKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
         e.Handled = true;
+        await SaveChangesAsync();
+    }
+
+    private async void OnSaveChanges(object sender, RoutedEventArgs e) => await SaveChangesAsync();
+
+    // Saves to the active profile, or else to the first empty one; with neither, the profile menu opens to pick one.
+    private async Task SaveChangesAsync()
+    {
         if (_session.Document.ActiveSlot is { } slot) await SaveSlotAsync(slot, ask: false);
         else if (_session.Document.Slots.FirstOrDefault(s => !s.HasData) is { } empty) await SaveSlotAsync(empty.Index);
+        else ProfileFlyout.ShowAt(ProfileButton);
     }
 
     private void OnSearchKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)

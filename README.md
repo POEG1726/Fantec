@@ -20,6 +20,11 @@ Fantec controls your fans from temperature curves. A small native service does t
 - **Custom sensors.** Mix, time average, offset and file sensors, which can be nested.
 - **Profile slots and recovery.** Empty slots you fill yourself, plus a *Last unsaved* entry that survives a crash or a reboot.
 - **Safety.** A missing temperature source or a critical temperature means 100 %. A stopped fan is kicked with a rising duty. Pausing or stopping Fantec returns every fan to the BIOS.
+- **Control before sign-in.** With *Start with Windows* on, the service runs from boot, so your curves apply before anyone signs in.
+- **Quick start.** Fans are under control about a second after the service starts. Memory sensors take a few seconds to read, so they join later. Until then, fans that follow them stay on the BIOS curve instead of jumping to 100 %.
+- **Automatic profile switching.** Rules load a profile slot when a chosen program runs.
+- **Pause and boost.** Hand every fan back to the BIOS until you resume, or run all fans at 100 % for 15 minutes.
+- **Tray icons** that show a temperature or fan speed next to the clock.
 - **Assisted setup** on first launch: sensors, pairing, naming and calibration.
 - **CLI and MCP** so that scripts and agents can read and control Fantec, locally or over SSH.
 - **Fan Control import.** Reads existing configurations and lists anything it could not map.
@@ -33,7 +38,7 @@ Fantec controls your fans from temperature curves. A small native service does t
 
 Fantec needs Windows 10 version 1809 or later, 64 bit.
 
-**Start with Windows** is off by default. After a reboot the BIOS controls the fans until you open Fantec, which starts the installed service without administrator privileges. Turn on **Start with Windows** in Settings to launch the service at boot and the tray icon at sign-in. Closing the window keeps fan control running. Choose **Quit** in the tray to return the fans to the BIOS and stop the service. Open Fantec again to resume control.
+**Start with Windows** is off by default. After a reboot the BIOS controls the fans until you open Fantec, which starts the installed service without administrator privileges. Turn on **Start with Windows** in Settings to launch the service at boot, before sign-in, and the tray icon at sign-in. Closing the window keeps fan control running. Choose **Quit** in the tray to return the fans to the BIOS and stop the service completely. Open Fantec again to resume control; the fans are back under control within about a second.
 
 To look around without touching any hardware, run `Fantec.App.exe --demo`. It uses simulated fans.
 

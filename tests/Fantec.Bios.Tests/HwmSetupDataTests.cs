@@ -384,6 +384,69 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Equal("CPU Core", plans["system-fan-4"].Source);
     }
 
+    [Fact]
+    public void AutomaticPlanKnowsThisBoardsSensorNamesAndTimeAverages()
+    {
+        // Sensor ids and names as this MS-7E92 reports them.
+        SensorReading[] sensors =
+        [
+            new() { Id = "/lpc/nct6687dr/0/temperature/0", Name = "CPU Core", Group = "Motherboard" },
+            new() { Id = "/lpc/nct6687dr/0/temperature/1", Name = "System", Group = "Motherboard" },
+            new() { Id = "/lpc/nct6687dr/0/temperature/2", Name = "VRM MOS", Group = "Motherboard" },
+            new() { Id = "/lpc/nct6687dr/0/temperature/3", Name = "Chipset", Group = "Motherboard" },
+            new() { Id = "/amdcpu/0/temperature/2", Name = "Core (Tctl/Tdie)", Group = "CPU" },
+            new() { Id = "/ram/0/temperature/0", Name = "DIMM #1", Group = "Memory" }
+        ];
+        CustomSensor[] custom =
+        [
+            new TimeAverageSensor { Id = "cpu-avg", Name = "CPU Tctl 5 s average", SourceId = "/amdcpu/0/temperature/2", Seconds = 5 },
+            new OffsetSensor { Id = "cpu-offset", Name = "CPU offset", SourceId = "/amdcpu/0/temperature/2", Offset = 5 }
+        ];
+        Curve On(string id, string sourceId) => Linear with { Id = id, SourceId = sourceId };
+        var doc = new Document
+        {
+            Fans =
+            [
+                BoardFan(0, "CPU Fan") with { CurveId = "tctl" },
+                BoardFan(1, "Pump Fan") with { CurveId = "board-cpu" },
+                BoardFan(3, "System Fan #1") with { CurveId = "system" },
+                BoardFan(4, "System Fan #2") with { CurveId = "mos" },
+                BoardFan(5, "System Fan #3") with { CurveId = "average" },
+                BoardFan(6, "System Fan #4") with { CurveId = "dimm" },
+                BoardFan(9, "EZ-Connect Fan") with { CurveId = "chipset" }
+            ],
+            Curves =
+            [
+                On("tctl", "/amdcpu/0/temperature/2"), On("board-cpu", "/lpc/nct6687dr/0/temperature/0"),
+                On("system", "/lpc/nct6687dr/0/temperature/1"), On("mos", "/lpc/nct6687dr/0/temperature/2"),
+                On("average", "cpu-avg"), On("dimm", "/ram/0/temperature/0"), On("chipset", "/lpc/nct6687dr/0/temperature/3")
+            ],
+            CustomSensors = custom
+        };
+        var plans = HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers
+            .ToDictionary(header => header.HeaderId);
+        foreach (var (header, source) in new[]
+        {
+            ("cpu-fan-1", "CPU Core"), ("pump-fan-1", "CPU Core"), ("system-fan-1", "System"),
+            ("system-fan-2", "MOS"), ("system-fan-3", "CPU Core"), ("ez-conn-fan", "Chipset A")
+        })
+        {
+            Assert.Null(plans[header].Refusal);
+            Assert.Equal(source, plans[header].Source);
+            Assert.Equal(4, plans[header].Points.Count);
+        }
+        Assert.Contains("DIMM #1", plans["system-fan-4"].Refusal);
+        Assert.Contains("no BIOS", plans["system-fan-4"].Refusal);
+
+        // A repeated name carries its device prefix; only a time average is followed to its source.
+        sensors[3] = sensors[3] with { Name = "Nuvoton NCT6687D-R: Chipset" };
+        doc = doc with { Curves = [.. doc.Curves.Where(c => c.Id != "average"), On("average", "cpu-offset")] };
+        plans = HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers.ToDictionary(header => header.HeaderId);
+        Assert.Equal("Chipset A", plans["ez-conn-fan"].Source);
+        Assert.Null(plans["ez-conn-fan"].Refusal);
+        Assert.Contains("CPU offset", plans["system-fan-3"].Refusal);
+    }
+
     private static Fan BoardFan(int index, string systemName) => new()
     {
         Id = $"/lpc/nct6687dr/0/control/{index}", Name = "", SystemName = systemName, Enabled = true, CurveId = "curve"

@@ -87,8 +87,7 @@ internal sealed class CurveShape
 
         CurveShape Shape(string? sourceId, IEnumerable<CurvePoint> points)
         {
-            if (document.CustomSensors.Any(sensor => sensor.Id == sourceId) ||
-                !string.Equals(BiosSource(sourceId, sensors), source, StringComparison.Ordinal))
+            if (!string.Equals(BiosSource(sourceId, document, sensors), source, StringComparison.Ordinal))
                 throw new ExportRefusal($"Source '{sourceId ?? "(none)"}' does not map to the selected BIOS source '{source}'.");
             return FromPoints(points);
         }
@@ -140,8 +139,8 @@ internal sealed class CurveShape
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (fan.ManualDuty is null)
             Collect(fan.CurveId);
-        var sources = ids.Select(id => BiosSource(id, sensors) ?? throw new ExportRefusal(
-            $"The curve uses '{sensors?.FirstOrDefault(s => s.Id == id)?.Name ?? id ?? "no sensor"}', which has no BIOS temperature source.")).Distinct().ToArray();
+        var sources = ids.Select(id => BiosSource(id, document, sensors) ?? throw new ExportRefusal(
+            $"The curve uses '{sensors?.FirstOrDefault(s => s.Id == id)?.Name ?? document.CustomSensors.FirstOrDefault(s => s.Id == id)?.Name ?? id ?? "no sensor"}', which has no BIOS temperature source.")).Distinct().ToArray();
         if (sources.Length > 1)
             throw new ExportRefusal($"The curve combines sensors with different BIOS sources ({string.Join(", ", sources)}).");
         return sources.FirstOrDefault();
@@ -198,10 +197,14 @@ internal sealed class CurveShape
             breaks.Add(crossing);
     }
 
-    private static string? BiosSource(string? id, IReadOnlyList<SensorReading>? sensors)
+    private static string? BiosSource(string? id, Document document, IReadOnlyList<SensorReading>? sensors)
     {
         if (id is null)
             return null;
+        // A time average only smooths its sensor in time, so the BIOS can read that sensor. Other custom sensors have no source.
+        var custom = document.CustomSensors.FirstOrDefault(sensor => sensor.Id == id);
+        if (custom is not null)
+            return custom is TimeAverageSensor average ? BiosSource(average.SourceId, document, sensors) : null;
         var mapped = id.Trim().ToLowerInvariant() switch
         {
             "cpu core" or "cpu package" or "cpu (tctl/tdie)" or "cpu.core" or "cpu.package" or "temp.cpu.package" => "CPU Core",
@@ -213,12 +216,15 @@ internal sealed class CurveShape
         if (mapped is not null)
             return mapped;
         var sensor = sensors?.FirstOrDefault(s => s.Id == id && s.Kind == SensorKind.Temperature);
-        return (sensor?.Group, sensor?.Name.Trim().ToLowerInvariant()) switch
+        // A name that repeats across devices carries a "Device: " prefix (SensorNames.FormatHardwareNames).
+        var name = sensor?.Name[(sensor.Name.LastIndexOf(':') + 1)..].Trim().ToLowerInvariant();
+        return (sensor?.Group, name) switch
         {
-            ("CPU", "cpu package" or "cpu core" or "cpu (tctl/tdie)") => "CPU Core",
+            ("CPU", "cpu package" or "cpu core" or "cpu (tctl/tdie)" or "core (tctl/tdie)") => "CPU Core",
+            ("Motherboard", "cpu core") => "CPU Core",
             ("Motherboard", "system") => "System",
-            ("Motherboard", "mos") => "MOS",
-            ("Motherboard", "chipset a") => "Chipset A",
+            ("Motherboard", "mos" or "vrm mos") => "MOS",
+            ("Motherboard", "chipset" or "chipset a") => "Chipset A",
             _ => null
         };
     }

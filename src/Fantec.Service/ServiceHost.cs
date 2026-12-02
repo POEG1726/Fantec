@@ -383,7 +383,6 @@ internal sealed class ServiceHost : IDisposable
             "boost" => WithAction(() => engine.Boost(a.Duty ?? throw Missing("duty"), a.Seconds ?? throw Missing("seconds"))),
             "overrideFan" => WithAction(() => engine.Override(Required(a.FanId, "fanId"), a.Duty ?? throw Missing("duty"),
                 a.Seconds ?? throw Missing("seconds"))),
-            "resetMinMax" => WithAction(engine.ResetMinMax),
             "refreshSensors" => WithAction(engine.InvalidateSensors),
             "setWindowHidden" => WithAction(() => session.Hidden = a.Hidden ?? throw Missing("hidden")),
             "startCalibration" => StartAssisted(() => engine.StartCalibration(Required(a.FanIds, "fanIds"))),

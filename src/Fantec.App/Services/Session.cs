@@ -182,6 +182,4 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
     public bool Fahrenheit => Document.Settings.TemperatureUnit == TemperatureUnit.Fahrenheit;
     private double Convert(double celsius) => Math.Round(Fahrenheit ? celsius * 9 / 5 + 32 : celsius);
 
-    public string Temperature(double? celsius) => celsius is { } c ? $"{Convert(c):0} {(Fahrenheit ? "°F" : "°C")}" : "–";
-    public string TemperatureShort(double? celsius) => celsius is { } c ? $"{Convert(c):0}" : "–";
-}
+    public string Temperature(double? celsius) => celsius is { } c ? $"{Convert(c):0} {(Fahrenheit ? "°F" : "°C")}" : "–";}

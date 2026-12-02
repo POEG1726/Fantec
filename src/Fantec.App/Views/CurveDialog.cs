@@ -66,7 +66,7 @@ public sealed class CurveDialog
         left.Children.Add(_editor);
         left.Children.Add(_noPlot);
 
-        var right = new ScrollViewer { Content = _parameters, Height = 416, Background = Look.Clear };
+        var right = Wheel.Scroll(new ScrollView { Content = _parameters, Height = 416, Background = Look.Clear });
         var content = new Grid { ColumnSpacing = 20, Width = 900 };
         content.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new() { Width = new(260) });

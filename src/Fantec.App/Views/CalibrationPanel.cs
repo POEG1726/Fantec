@@ -24,7 +24,7 @@ public sealed partial class CalibrationPanel : UserControl
         _all.Click += (_, _) => { foreach (var row in _rows.Values) if (row.Box.IsEnabled) row.Box.IsChecked = _all.IsChecked; UpdateStart(); };
         var stack = new StackPanel { Spacing = 8, Width = 560 };
         stack.Children.Add(_all);
-        stack.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 320, Padding = new(0, 0, 14, 0), Background = Look.Clear });
+        stack.Children.Add(Wheel.Scroll(new ScrollView { Content = _list, MaxHeight = 320, Padding = new(0, 0, 14, 0), Background = Look.Clear }));
         stack.Children.Add(_bar);
         stack.Children.Add(_summary);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

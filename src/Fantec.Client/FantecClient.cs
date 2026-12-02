@@ -275,9 +275,6 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public Task OverrideFanAsync(string fanId, double duty, double seconds, CancellationToken ct = default) =>
         CallAsync<bool>("overrideFan", new() { FanId = fanId, Duty = duty, Seconds = seconds }, ct);
 
-    public Task ResetMinMaxAsync(CancellationToken ct = default) =>
-        CallAsync<bool>("resetMinMax", null, ct);
-
     public Task RefreshSensorsAsync(CancellationToken ct = default) =>
         CallAsync<bool>("refreshSensors", null, ct);
 

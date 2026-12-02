@@ -168,7 +168,6 @@ public sealed class ControlEngine
         ReadSensors(force: true);
     }
 
-    public void ResetMinMax() => sensors.ResetMinMax();
 
     public Document LoadSlot(int index)
     {

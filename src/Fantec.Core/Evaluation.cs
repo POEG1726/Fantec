@@ -45,9 +45,6 @@ internal static class ControlMath
 internal sealed class SensorEvaluator
 {
     private readonly Dictionary<string, Queue<(DateTimeOffset When, double Value)>> averages = new();
-    private readonly Dictionary<string, (double Min, double Max)> extrema = new();
-
-    public void ResetMinMax() => extrema.Clear();
     public void ResetCustomState() => averages.Clear();
 
     public IReadOnlyList<SensorReading> Evaluate(IEnumerable<SensorReading> readings, Document document, DateTimeOffset now)
@@ -81,18 +78,9 @@ internal sealed class SensorEvaluator
 
         foreach (var sensor in custom.Values) _ = Get(sensor.Id);
         var preferences = document.Settings.SensorPreferences.ToDictionary(x => x.Id);
-        return result.Values.Select(sensor =>
-        {
-            var name = preferences.GetValueOrDefault(sensor.Id)?.Nickname;
-            if (sensor.Value is { } value)
-            {
-                var previous = extrema.GetValueOrDefault(sensor.Id, (value, value));
-                extrema[sensor.Id] = (Math.Min(previous.Item1, value), Math.Max(previous.Item2, value));
-            }
-            return extrema.TryGetValue(sensor.Id, out var bounds)
-                ? sensor with { Name = name ?? sensor.Name, Min = bounds.Min, Max = bounds.Max }
-                : sensor with { Name = name ?? sensor.Name, Min = null, Max = null };
-        }).ToArray();
+        return result.Values
+            .Select(sensor => sensor with { Name = preferences.GetValueOrDefault(sensor.Id)?.Nickname ?? sensor.Name })
+            .ToArray();
     }
 
     private double Average(TimeAverageSensor sensor, double value, DateTimeOffset now)

@@ -8,7 +8,7 @@
     <UserControl.Resources>
         <DataTemplate x:Key="FanCardTemplate" x:DataType="vm:FanRow">
             <Border Style="{StaticResource CardStyle}" Padding="14,10,14,12"
-                    BorderBrush="{x:Bind look:Look.CardBorder(Alert, Highlighted), Mode=OneWay}" BorderThickness="{x:Bind look:Look.CardBorderWidth(Alert), Mode=OneWay}">
+                    BorderBrush="{x:Bind look:Look.CardBorder(Alert), Mode=OneWay}" BorderThickness="{x:Bind look:Look.CardBorderWidth(Alert), Mode=OneWay}">
                 <StackPanel Spacing="8">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -85,7 +85,7 @@
         </DataTemplate>
         <DataTemplate x:Key="CurveCardTemplate" x:DataType="vm:CurveRow">
             <Border Style="{StaticResource CardStyle}" Padding="14,12,14,0" Background="{ThemeResource FCard}"
-                    Tapped="OnCurveCardTapped" PointerEntered="OnCurveCardEntered" PointerExited="OnCurveCardExited">
+                    Tapped="OnCurveCardTapped">
                 <StackPanel Spacing="10">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -140,7 +140,7 @@
     </UserControl.Resources>
 
     <Grid>
-    <ScrollViewer x:Name="Scroll" Background="Transparent">
+    <ScrollView x:Name="Scroll" Background="Transparent">
         <StackPanel Spacing="12" Padding="18,14,18,90">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Style="{StaticResource SectionText}" Text="Fans" />
@@ -177,7 +177,7 @@
             <ItemsControl x:Name="CurveList" ItemTemplate="{StaticResource CurveCardTemplate}" ItemsPanel="{StaticResource CardPanel}" />
             <TextBlock x:Name="NoCurves" Style="{StaticResource SubText}" TextWrapping="Wrap" Text="No curves yet. Create one with the + button, then choose it for a fan." />
         </StackPanel>
-    </ScrollViewer>
+    </ScrollView>
     <Button x:Name="NewCurveButton" Style="{StaticResource FocusAccentButton}" Width="52" Height="52" Padding="0" CornerRadius="26" Margin="22"
             HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.Name="New curve" ToolTipService.ToolTip="New curve">
         <FontIcon Glyph="&#xE710;" FontSize="20" />

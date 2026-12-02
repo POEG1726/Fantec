@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         _sensors = new SensorPanel(_session);
         _sensors.CloseRequested += () => ShowPanel(false);
         PanelHost.Child = _sensors;
+        Wheel.Scroll(SensorsHost);
         _sensorPage = new SensorPanel(_session, page: true) { Visibility = Visibility.Collapsed };
         SensorsCard.Child = _sensorPage;
         _settings = new SettingsView(_session);

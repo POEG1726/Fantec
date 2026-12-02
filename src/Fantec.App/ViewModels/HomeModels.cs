@@ -17,7 +17,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
 {
     private string _name = "", _duty = "–", _rpm = "–", _stateText = "–";
     private string? _status;
-    private bool _enabled, _highlighted, _isManual, _expanded, _proportional;
+    private bool _enabled, _isManual, _expanded, _proportional;
     private double _dutyValue, _manualDuty, _stepUp, _stepDown, _start, _stop, _offset, _minimum, _maximum;
     private FanState _state = FanState.Firmware;
     private IReadOnlyList<Choice> _choices = [];
@@ -38,7 +38,6 @@ public sealed partial class FanRow(string id, Session session) : Observable
     public bool IsManual { get => _isManual; private set { if (Set(ref _isManual, value)) { Raise(nameof(ManualVisibility)); Raise(nameof(BarVisibility)); } } }
     public Visibility ManualVisibility => IsManual ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BarVisibility => IsManual ? Visibility.Collapsed : Visibility.Visible;
-    public bool Highlighted { get => _highlighted; set => Set(ref _highlighted, value); }
     public IReadOnlyList<Choice> Choices { get => _choices; private set => Set(ref _choices, value); }
 
     public bool Expanded

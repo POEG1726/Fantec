@@ -11,8 +11,6 @@ public sealed record SensorReading
     public required string Group { get; init; }       // CPU, GPU, Motherboard, Memory, Storage, Liquid cooling, Custom
     public SensorKind Kind { get; init; }
     public double? Value { get; init; }               // null = missing
-    public double? Min { get; init; }
-    public double? Max { get; init; }
 }
 
 public enum FanStatus { Firmware, Following, Manual, Override, Boost, Critical, Calibrating, SensorMissing }

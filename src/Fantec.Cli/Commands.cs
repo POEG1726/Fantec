@@ -250,8 +250,6 @@ internal static class Commands
         Action("override-fan", "overrideFan", "Temporarily override a controlled fan.",
             [new("fanId", ParameterKind.Text, "Fan control ID."), Duty, Seconds],
             (c, a, ct) => c.OverrideFanAsync(a.Get<string>("fanId"), a.Get<double>("duty"), a.Get<double>("seconds"), ct)),
-        Action("reset-min-max", "resetMinMax", "Reset recorded sensor minimums and maximums.", [],
-            (c, _, ct) => c.ResetMinMaxAsync(ct)),
         Action("refresh-sensors", "refreshSensors", "Refresh the sensor list.", [], (c, _, ct) => c.RefreshSensorsAsync(ct)),
         Action("start-calibration", "startCalibration", "Start calibration of paired fans.", [FanIds],
             (c, a, ct) => c.StartCalibrationAsync(a.Get<IReadOnlyList<string>>("fanIds"), ct)),

@@ -19,7 +19,7 @@ public sealed partial class SettingsView : UserControl
     public SettingsView(Session session)
     {
         _session = session;
-        Content = new ScrollViewer { Content = _stack, Background = Look.Clear };
+        Content = Wheel.Scroll(new ScrollView { Content = _stack, Background = Look.Clear });
         session.DocumentChanged += () => { if (Visibility == Visibility.Visible) Refresh(); };
     }
 
@@ -77,7 +77,6 @@ public sealed partial class SettingsView : UserControl
         fans.Children.Add(FormRow.Number("Update interval ms", s.UpdateIntervalMilliseconds, 250, 5000, 250, v => Save(x => x with { UpdateIntervalMilliseconds = (int)v }),
             "How often fans are adjusted and readings refresh. Shorter reacts faster and uses more CPU."));
         fans.Children.Add(FormRow.Number("Pump minimum %", s.PumpMinimumDuty, 0, 100, 5, v => Save(x => x with { PumpMinimumDuty = v })));
-        fans.Children.Add(Row("Reset minimum and maximum readings", "Reset", () => _ = _session.RunAsync(() => _session.Client.ResetMinMaxAsync())));
 
         var critical = Section("Critical temperatures");
         critical.Children.Add(FormRow.Note("Every fan Fantec controls runs at 100 % while a sensor is above its limit, until it is 5 °C below."));

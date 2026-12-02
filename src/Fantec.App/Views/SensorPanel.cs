@@ -77,7 +77,7 @@ public sealed partial class SensorPanel : UserControl
             var grid = new Grid();
             grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-            var scroll = new ScrollViewer { Content = _list, Padding = new(16, 0, 16, 16), Background = Look.Clear };
+            var scroll = Wheel.Scroll(new ScrollView { Content = _list, Padding = new(16, 0, 16, 16), Background = Look.Clear });
             Grid.SetRow(scroll, 1);
             grid.Children.Add(top);
             grid.Children.Add(scroll);
@@ -163,7 +163,6 @@ public sealed partial class SensorPanel : UserControl
         grid.Background = Look.Clear;            // the gaps between columns take the wheel too
         var name = new TextBlock { Style = (Style)Application.Current.Resources["BodyText"], Text = _session.SensorName(sensor.Id) };
         var value = new TextBlock { Style = (Style)Application.Current.Resources["StrongText"], HorizontalAlignment = HorizontalAlignment.Right };
-        var range = new TextBlock { Style = (Style)Application.Current.Resources["StrongText"], HorizontalAlignment = HorizontalAlignment.Right };
         var action = new Button
         {
             FontSize = 13, Height = 28, Padding = new(0), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
@@ -174,31 +173,29 @@ public sealed partial class SensorPanel : UserControl
         AutomationProperties.SetName(more, "More for " + name.Text);
         more.Flyout = Menu(sensor.Id);
         Grid.SetColumn(value, 1);
-        Grid.SetColumn(range, 2);
-        Grid.SetColumn(action, 3);
-        Grid.SetColumn(more, 4);
+        Grid.SetColumn(action, 2);
+        Grid.SetColumn(more, 3);
         grid.Children.Add(name);
         grid.Children.Add(value);
-        grid.Children.Add(range);
         grid.Children.Add(action);
         grid.Children.Add(more);
         _list.Children.Add(grid);
-        var row = new Row(sensor.Id, name, value, range, action, more);
+        var row = new Row(sensor.Id, name, value, action, more);
         _rows.Add(row);
         Fill(row, sensor);
     }
 
 
-    private sealed record Row(string Id, TextBlock Name, TextBlock Value, TextBlock Range, Button Action, Button More)
+    private sealed record Row(string Id, TextBlock Name, TextBlock Value, Button Action, Button More)
     {
         public bool? Active { get; set; }
     }
 
-    // Name, current value, min / max since reset, action, more.
+    // Name, current value, action, more.
     private static Grid RowGrid()
     {
         var grid = new Grid { ColumnSpacing = 8 };
-        foreach (var width in new[] { new GridLength(1, GridUnitType.Star), new(80), new(120), new(84), new(32) })
+        foreach (var width in new[] { new GridLength(1, GridUnitType.Star), new(80), new(84), new(32) })
             grid.ColumnDefinitions.Add(new() { Width = width });
         return grid;
     }
@@ -207,12 +204,9 @@ public sealed partial class SensorPanel : UserControl
     {
         var grid = RowGrid();
         grid.Margin = new(0, 4, 0, -6);
-        foreach (var (text, column) in new[] { ("Current", 1), ("Min / Max", 2) })
-        {
-            var label = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SubText"], HorizontalAlignment = HorizontalAlignment.Right };
-            Grid.SetColumn(label, column);
-            grid.Children.Add(label);
-        }
+        var label = new TextBlock { Text = "Current", Style = (Style)Application.Current.Resources["SubText"], HorizontalAlignment = HorizontalAlignment.Right };
+        Grid.SetColumn(label, 1);
+        grid.Children.Add(label);
         return grid;
     }
 
@@ -254,7 +248,6 @@ public sealed partial class SensorPanel : UserControl
     private void Fill(Row row, SensorReading s)
     {
         Set(row.Value, _session.Temperature(s.Value));
-        Set(row.Range, $"{_session.TemperatureShort(s.Min)} – {_session.Temperature(s.Max)}");
         var browse = _mode == Mode.Browse;
         row.Action.Visibility = browse ? Visibility.Collapsed : Visibility.Visible;
         row.More.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;

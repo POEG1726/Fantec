@@ -22,7 +22,7 @@ public sealed partial class PairingPanel : UserControl
         _session = session;
         var stack = new StackPanel { Spacing = 8, Width = 560 };
         stack.Children.Add(FormRow.Note("Changes one fan at a time and watches which speed sensor reacts. Pumps are only varied within their safe range. You can correct every result."));
-        stack.Children.Add(new ScrollViewer { Content = _list, MaxHeight = 380, Padding = new(0, 0, 14, 0), Background = Look.Clear });
+        stack.Children.Add(Wheel.Scroll(new ScrollView { Content = _list, MaxHeight = 380, Padding = new(0, 0, 14, 0), Background = Look.Clear }));
         stack.Children.Add(_bar);
         stack.Children.Add(_summary);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

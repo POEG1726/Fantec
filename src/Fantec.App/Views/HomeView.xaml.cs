@@ -22,6 +22,7 @@ public sealed partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        Wheel.Scroll(Scroll);
         MainFans.ItemsSource = _mainFans;
         HiddenFans.ItemsSource = _hiddenFans;
         CurveList.ItemsSource = _curves;
@@ -148,19 +149,6 @@ public sealed partial class HomeView : UserControl
             || !(open || combo.FocusState == FocusState.Keyboard || combo.FocusState == FocusState.Pointer)
             || _session.Curve(row.Id) is not MixCurve mix || mix.Function == CurveRow.Functions[index]) return;
         await _session.EditAsync(c => c.UpsertCurveAsync(mix with { Function = CurveRow.Functions[index] }));
-    }
-
-    // Hovering a curve card outlines the fans that follow it.
-    private void OnCurveCardEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (RowOf(sender) is not { } row) return;
-        foreach (var fan in _session.Document.Fans)
-            if (_rows.TryGetValue(fan.Id, out var fanRow)) fanRow.Highlighted = fan.CurveId == row.Id && fan.ManualDuty is null;
-    }
-
-    private void OnCurveCardExited(object sender, PointerRoutedEventArgs e)
-    {
-        foreach (var fanRow in _rows.Values) fanRow.Highlighted = false;
     }
 
     private void OnCurveMenuOpening(object sender, object e)

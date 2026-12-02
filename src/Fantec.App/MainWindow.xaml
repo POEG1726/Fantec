@@ -164,9 +164,9 @@
 
             <views:HomeView x:Name="Home" Grid.Row="1" />
             <!-- The whole page scrolls; the card spans the main area. -->
-            <ScrollViewer x:Name="SensorsHost" Grid.Row="1" Visibility="Collapsed" Background="Transparent">
+            <ScrollView x:Name="SensorsHost" Grid.Row="1" Visibility="Collapsed" Background="Transparent">
                 <Border x:Name="SensorsCard" Style="{StaticResource CardStyle}" Margin="18,14,18,18" />
-            </ScrollViewer>
+            </ScrollView>
             <ContentControl x:Name="SettingsHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
 

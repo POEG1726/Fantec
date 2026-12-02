@@ -21,7 +21,7 @@ Run `fantec --help` for command arguments. Document objects use the same shape a
 | Recover edits | `undo`, `redo`, `discard-draft`, `restore-last-unsaved`, `dismiss-draft-notice` |
 | Manage profiles | `save-slot <index> [--overwrite]`, `load-slot <index>`, `rename-slot <index> <name>`, `clear-slot <index>`, `add-slot` |
 | Transfer files | `export-file <path>`, `import-file <path>`, `import-fan-control <path>` |
-| Control the service | `set-paused <true or false>`, `boost <duty> <seconds>`, `override-fan <fanId> <duty> <seconds>`, `reset-min-max`, `refresh-sensors`, `shutdown` |
+| Control the service | `set-paused <true or false>`, `boost <duty> <seconds>`, `override-fan <fanId> <duty> <seconds>`, `refresh-sensors`, `shutdown` |
 | Assist setup | `start-pairing <fanIds...>`, `cancel-pairing`, `start-calibration <fanIds...>`, `cancel-calibration` |
 | Plan a BIOS export | `get-bios-targets`, `plan-bios-export <targetId> <assignments.json> [base-image.bin]` |
 

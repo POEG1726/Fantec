@@ -54,11 +54,11 @@ public static class FileActions
         if (await picker.PickSaveFileAsync() is { } file) await File.WriteAllBytesAsync(file.Path, bytes);
     }
 
-    public static ScrollViewer Scroll(string text) => new()
+    public static ScrollView Scroll(string text) => Wheel.Scroll(new ScrollView
     {
         MaxHeight = 440, Padding = new(0, 0, 14, 0), Background = Look.Clear,
         Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = 13, MaxWidth = 520 },
-    };
+    });
 }
 
 public static class EventLog
@@ -112,7 +112,7 @@ public static class BiosPanel
             grid.Children.Add(source);
             rows.Children.Add(grid);
         }
-        stack.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 300, Padding = new(0, 0, 14, 0), Background = Look.Clear });
+        stack.Children.Add(Wheel.Scroll(new ScrollView { Content = rows, MaxHeight = 300, Padding = new(0, 0, 14, 0), Background = Look.Clear }));
 
         var output = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         var load = new Button { Content = "Load variable dump (optional)", FontSize = 13 };
@@ -137,7 +137,7 @@ public static class BiosPanel
         buttons.Children.Add(load);
         buttons.Children.Add(save);
         stack.Children.Add(buttons);
-        stack.Children.Add(new ScrollViewer { Content = output, MaxHeight = 160, Background = Look.Clear });
+        stack.Children.Add(Wheel.Scroll(new ScrollView { Content = output, MaxHeight = 160, Background = Look.Clear }));
         await Dialogs.Create(root, "BIOS curve export", stack, null, "Close", 680).OpenAsync();
     }
 

@@ -5,6 +5,7 @@
   python tune.py config.json run plan.json     hold a list of duty settings and log temperatures
 
 Overrides expire by themselves, so fans return to their normal control if this script dies.
+CPU/GPU clocks and power are not read here: take them from HWTrace for the same time window (each row has "wall", Unix time).
 config.json: {"fantec": "path", "pipe": null, "groups": {"cpu": "fan id", ...},
               "idle": {"cpu": 25, ...}, "levels": {"cpu": [25, 40, 60, 80, 100], ...},
               "limits": [{"match": "DIMM", "max": 48}, ...]}
@@ -51,7 +52,6 @@ class Rig:
                 print("release failed:", fan, error)
 
     def sample(self, label):
-        power = self.cli("get-telemetry")                # first: it waits for the next sensor read
         s = self.cli("get-snapshot")
         fans = {f["id"]: f for f in s["fans"]}
         keys = ("duty", "actual", "rpm", "status")
@@ -59,8 +59,6 @@ class Rig:
             "t": round(time.monotonic() - self.start, 2), "wall": time.time(), "label": label,
             "fans": {g: {k: fans[i].get(k) for k in keys} for g, i in self.groups.items()},
             "temps": {x["id"] + "|" + x["name"]: x.get("value") for x in s["sensors"] if x["kind"] == "Temperature"},
-            "telemetry": {x["id"] + "|" + x["name"]: x.get("value") for x in power["readings"]},
-            "lag": s["sequence"] - power["sequence"],    # 0 = same sensor read
         }
         self.out.write(json.dumps(row) + "\n")
         self.out.flush()

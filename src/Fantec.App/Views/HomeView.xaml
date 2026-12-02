@@ -21,7 +21,7 @@
                         <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="28" Height="28" Padding="0" Margin="0,0,-6,0" AutomationProperties.Name="Fan options">
                             <FontIcon Glyph="&#xE712;" FontSize="14" />
                             <Button.Flyout>
-                                <MenuFlyout Opening="OnFanMenuOpening">
+                                <MenuFlyout Opening="OnFanMenuOpening" Placement="BottomEdgeAlignedRight">
                                     <MenuFlyoutItem Text="Rename" Click="OnRenameFan" />
                                     <MenuFlyoutItem Text="Hide" Click="OnHideFan" />
                                     <MenuFlyoutItem Text="Identify" Click="OnIdentifyFan" />
@@ -79,11 +79,63 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <DataTemplate x:Key="CurveCardTemplate" x:DataType="vm:CurveRow">
+            <Border Style="{StaticResource CardStyle}" Padding="14,12,14,0" Background="{ThemeResource FCard}"
+                    Tapped="OnCurveCardTapped" PointerEntered="OnCurveCardEntered" PointerExited="OnCurveCardExited">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="{x:Bind TypeGlyph, Mode=OneWay}" FontSize="16" Foreground="{ThemeResource FSub}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource StrongText}" Text="{x:Bind Name, Mode=OneWay}" />
+                        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="28" Height="28" Padding="0" Margin="0,0,-6,0" AutomationProperties.Name="Curve options">
+                            <FontIcon Glyph="&#xE712;" FontSize="14" />
+                            <Button.Flyout>
+                                <MenuFlyout Opening="OnCurveMenuOpening" Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Text="Edit" Click="OnEditCurveItem" />
+                                    <MenuFlyoutItem Text="Duplicate" Click="OnDuplicateCurve" />
+                                    <MenuFlyoutItem Text="Delete" Click="OnDeleteCurve" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                    <Button Style="{x:Null}" Height="32" Padding="11,0,8,0" FontSize="13" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Background="{ThemeResource FField}" BorderBrush="{ThemeResource FLine}" BorderThickness="1" CornerRadius="4"
+                            Visibility="{x:Bind SourceButtonVisibility, Mode=OneWay}" Click="OnCurveSource" AutomationProperties.Name="Temperature source">
+                        <Grid>
+                            <TextBlock Text="{x:Bind SourceText, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,20,0" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                    <!-- Same order as MixFunction; the items exist before the index binding runs. -->
+                    <ComboBox Height="32" FontSize="13" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind FunctionIndex, Mode=OneWay}"
+                              Visibility="{x:Bind MixVisibility, Mode=OneWay}" SelectionChanged="OnMixFunctionChosen" Loaded="OnComboLoaded" AutomationProperties.Name="Mix function">
+                        <x:String>Function: Max</x:String>
+                        <x:String>Function: Min</x:String>
+                        <x:String>Function: Average</x:String>
+                        <x:String>Function: Sum</x:String>
+                        <x:String>Function: Subtract</x:String>
+                    </ComboBox>
+                    <TextBlock Height="32" Padding="0,6,0,0" FontSize="13" Foreground="{ThemeResource FInk}" Text="{x:Bind SourceText, Mode=OneWay}" Visibility="{x:Bind SourceTextVisibility, Mode=OneWay}" />
+                    <Grid>
+                        <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource FInk}" VerticalAlignment="Center" Text="{x:Bind Output, Mode=OneWay}" />
+                        <HyperlinkButton HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,2" Margin="0,0,-6,0" FontWeight="SemiBold" Foreground="{ThemeResource FAccent}" Content="Edit" Click="OnEditCurve" />
+                    </Grid>
+                    <controls:MiniCurve Margin="-14,0" Visibility="{x:Bind PlotVisibility, Mode=OneWay}" Plot="{x:Bind Plot, Mode=OneWay}" Reading="{x:Bind Reading, Mode=OneWay}" />
+                    <TextBlock Padding="0,0,0,14" FontSize="13" LineHeight="22" Foreground="{ThemeResource FInk}" Text="{x:Bind Members, Mode=OneWay}" Visibility="{x:Bind MixVisibility, Mode=OneWay}" />
+                    <Border Height="4" Visibility="{x:Bind SpacerVisibility, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
         <ItemsPanelTemplate x:Key="CardPanel">
             <controls:CardGrid />
         </ItemsPanelTemplate>
     </UserControl.Resources>
 
+    <Grid>
     <ScrollViewer x:Name="Scroll">
         <StackPanel Spacing="12" Padding="18,14,18,90">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -100,62 +152,31 @@
             </Button>
             <ItemsControl x:Name="HiddenFans" ItemTemplate="{StaticResource FanCardTemplate}" ItemsPanel="{StaticResource CardPanel}" Visibility="Collapsed" />
 
-        <Grid Height="330" Margin="0,12,0,0" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="350" />
-            </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource CardStyle}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="44" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource StrongText}" Margin="12,0" Text="Curves" />
-                    <DropDownButton Style="{x:Null}" FontSize="13" Padding="10,4" MinHeight="30" Margin="0,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center" Content="New curve">
-                        <DropDownButton.Flyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="Graph" Tag="graph" Click="OnNewCurve" />
-                                <MenuFlyoutItem Text="Linear" Tag="linear" Click="OnNewCurve" />
-                                <MenuFlyoutItem Text="Mix" Tag="mix" Click="OnNewCurve" />
-                                <MenuFlyoutItem Text="Trigger" Tag="trigger" Click="OnNewCurve" />
-                                <MenuFlyoutItem Text="Flat" Tag="flat" Click="OnNewCurve" />
-                                <MenuFlyoutItem Text="Sync" Tag="sync" Click="OnNewCurve" />
-                                <MenuFlyoutItem Text="Auto" Tag="auto" Click="OnNewCurve" />
-                            </MenuFlyout>
-                        </DropDownButton.Flyout>
-                    </DropDownButton>
-                    <ScrollViewer Grid.Row="1">
-                        <StackPanel>
-                            <TextBlock x:Name="NoCurves" Style="{StaticResource SubText}" Margin="12,16" TextWrapping="Wrap" Text="No curves yet. Create one, then choose it for a fan." />
-                            <ItemsControl x:Name="CurveList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:CurveRow">
-                                        <Button Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="0" Height="44" CornerRadius="0" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0" Click="OnSelectCurve">
-                                            <Grid>
-                                                <Border Background="{ThemeResource FWash}" Opacity="{x:Bind SelectedOpacity, Mode=OneWay}" />
-                                                <Grid Padding="12,0" ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="90" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" MinWidth="40" />
-                                                        <ColumnDefinition Width="52" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Style="{StaticResource StrongText}" Text="{x:Bind Name, Mode=OneWay}" />
-                                                    <TextBlock Grid.Column="1" Style="{StaticResource SubText}" Text="{x:Bind Source, Mode=OneWay}" />
-                                                    <TextBlock Grid.Column="2" Style="{StaticResource StrongText}" HorizontalAlignment="Right" Text="{x:Bind Output, Mode=OneWay}" />
-                                                    <Polyline Grid.Column="3" Height="24" VerticalAlignment="Center" Stroke="{ThemeResource FAccent}" StrokeThickness="1.5" Points="{x:Bind Points, Mode=OneWay}" />
-                                                </Grid>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
-        </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                <TextBlock Style="{StaticResource SectionText}" Text="Curves" />
+                <TextBlock x:Name="CurveCount" Style="{StaticResource SubText}" FontSize="13" />
+            </StackPanel>
+            <ItemsControl x:Name="CurveList" ItemTemplate="{StaticResource CurveCardTemplate}" ItemsPanel="{StaticResource CardPanel}" />
+            <TextBlock x:Name="NoCurves" Style="{StaticResource SubText}" TextWrapping="Wrap" Text="No curves yet. Create one with the + button, then choose it for a fan." />
         </StackPanel>
     </ScrollViewer>
+    <Button x:Name="NewCurveButton" Style="{StaticResource FocusAccentButton}" Width="52" Height="52" Padding="0" CornerRadius="26" Margin="22"
+            HorizontalAlignment="Right" VerticalAlignment="Bottom" Translation="0,0,16" AutomationProperties.Name="New curve" ToolTipService.ToolTip="New curve">
+        <Button.Shadow>
+            <ThemeShadow />
+        </Button.Shadow>
+        <FontIcon Glyph="&#xE710;" FontSize="20" />
+        <Button.Flyout>
+            <MenuFlyout Placement="TopEdgeAlignedRight">
+                <MenuFlyoutItem Text="Graph" Tag="graph" Click="OnNewCurve" />
+                <MenuFlyoutItem Text="Linear" Tag="linear" Click="OnNewCurve" />
+                <MenuFlyoutItem Text="Mix" Tag="mix" Click="OnNewCurve" />
+                <MenuFlyoutItem Text="Trigger" Tag="trigger" Click="OnNewCurve" />
+                <MenuFlyoutItem Text="Flat" Tag="flat" Click="OnNewCurve" />
+                <MenuFlyoutItem Text="Sync" Tag="sync" Click="OnNewCurve" />
+                <MenuFlyoutItem Text="Auto" Tag="auto" Click="OnNewCurve" />
+            </MenuFlyout>
+        </Button.Flyout>
+    </Button>
+    </Grid>
 </UserControl>

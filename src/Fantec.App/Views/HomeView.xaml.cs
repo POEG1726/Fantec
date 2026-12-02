@@ -4,7 +4,9 @@ using Fantec.App.ViewModels;
 using Fantec.Contracts;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Fantec.App.Views;
 
@@ -47,7 +49,8 @@ public sealed partial class HomeView : UserControl
         }
 
         Sync(_curves, document.Curves.Select(c => c.Id), r => r.Id, id => new CurveRow(id));
-        foreach (var row in _curves) row.Load(_session.Curve(row.Id)!);
+        foreach (var row in _curves) row.Load(_session, _session.Curve(row.Id)!);
+        CurveCount.Text = _curves.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         NoCurves.Visibility = _curves.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateLive();
     }
@@ -110,12 +113,75 @@ public sealed partial class HomeView : UserControl
         if (await _session.EditAsync(c => c.UpsertCurveAsync(curve))) await OpenCurveAsync(id);
     }
 
-    private async void OnSelectCurve(object sender, RoutedEventArgs e)
+    private Task OpenCurveAsync(string id) => CurveDialog.ShowAsync(_session, id, XamlRoot, curve => SensorsRequested?.Invoke(curve));
+
+    private static CurveRow? RowOf(object sender) => (sender as FrameworkElement)?.DataContext as CurveRow;
+
+    // Taps on the card's buttons and combo box do their own thing; anywhere else opens the dialog.
+    private async void OnCurveCardTapped(object sender, TappedRoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is CurveRow row) await OpenCurveAsync(row.Id);
+        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
+            if (node is ButtonBase or ComboBox) return;
+        if (RowOf(sender) is { } row) await OpenCurveAsync(row.Id);
     }
 
-    private Task OpenCurveAsync(string id) => CurveDialog.ShowAsync(_session, id, XamlRoot, curve => SensorsRequested?.Invoke(curve));
+    private async void OnEditCurve(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) await OpenCurveAsync(row.Id);
+    }
+
+    private void OnCurveSource(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) SensorsRequested?.Invoke(row.Id);
+    }
+
+    private async void OnMixFunctionChosen(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ComboBox { DataContext: CurveRow row, SelectedIndex: >= 0 and var index, IsDropDownOpen: var open } combo
+            || !(open || combo.FocusState == FocusState.Keyboard || combo.FocusState == FocusState.Pointer)
+            || _session.Curve(row.Id) is not MixCurve mix || mix.Function == CurveRow.Functions[index]) return;
+        await _session.EditAsync(c => c.UpsertCurveAsync(mix with { Function = CurveRow.Functions[index] }));
+    }
+
+    // Hovering a curve card outlines the fans that follow it.
+    private void OnCurveCardEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        foreach (var fan in _session.Document.Fans)
+            if (_rows.TryGetValue(fan.Id, out var fanRow)) fanRow.Highlighted = fan.CurveId == row.Id && fan.ManualDuty is null;
+    }
+
+    private void OnCurveCardExited(object sender, PointerRoutedEventArgs e)
+    {
+        foreach (var fanRow in _rows.Values) fanRow.Highlighted = false;
+    }
+
+    private void OnCurveMenuOpening(object sender, object e)
+    {
+        var menu = (MenuFlyout)sender;
+        var row = RowOf(menu.Target);
+        foreach (var item in menu.Items.OfType<MenuFlyoutItem>()) item.Tag = row;
+    }
+
+    private static CurveRow? MenuCurve(object sender) => (sender as FrameworkElement)?.Tag as CurveRow;
+
+    private async void OnEditCurveItem(object sender, RoutedEventArgs e)
+    {
+        if (MenuCurve(sender) is { } row) await OpenCurveAsync(row.Id);
+    }
+
+    private async void OnDuplicateCurve(object sender, RoutedEventArgs e)
+    {
+        if (MenuCurve(sender) is not { } row || _session.Curve(row.Id) is not { } curve) return;
+        var copy = curve with { Id = Guid.NewGuid().ToString("N"), Name = CurveDialog.UniqueName(_session, curve.Name + " copy") };
+        await _session.EditAsync(c => c.UpsertCurveAsync(copy));
+    }
+
+    private async void OnDeleteCurve(object sender, RoutedEventArgs e)
+    {
+        if (MenuCurve(sender) is { } row) await _session.EditAsync(c => c.DeleteCurveAsync(row.Id));   // undo brings it back
+    }
+
 
     private void OnCurveChosen(object sender, SelectionChangedEventArgs e)
     {
@@ -152,7 +218,11 @@ public sealed partial class HomeView : UserControl
     {
         if (MenuFan(sender) is not { } row || _session.Fan(row.Id) is not { } fan) return;
         var box = new TextBox { Text = fan.DisplayName, Width = 320, MaxLength = 40 };
-        if (await Dialogs.Create(XamlRoot, "Rename fan", box, "Rename", "Cancel").OpenAsync() == ContentDialogResult.Primary && box.Text.Trim().Length > 0
+        var dialog = Dialogs.Create(XamlRoot, "Rename fan", box, "Rename", "Cancel");
+        var entered = false;
+        box.PreviewKeyDown += (_, k) => { if (k.Key == Windows.System.VirtualKey.Enter) { entered = true; dialog.Hide(); } };   // Enter confirms
+        box.Loaded += (_, _) => box.SelectAll();
+        if ((await dialog.OpenAsync() == ContentDialogResult.Primary || entered) && box.Text.Trim().Length > 0
             && _session.Fan(row.Id) is { } current)
             await _session.EditAsync(c => c.UpsertFanAsync(current with { Name = box.Text.Trim() }));
     }

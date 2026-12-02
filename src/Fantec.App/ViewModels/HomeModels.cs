@@ -158,40 +158,66 @@ public sealed partial class FanRow(string id, Session session) : Observable
     }
 }
 
+public sealed record CurvePlot(CurveShape Shape, double MaxValue);
+
+public sealed record CurveReadingPoint(double? Input, double? Output);
+
 public sealed partial class CurveRow(string id) : Observable
 {
-    private string _name = "", _source = "", _output = "–";
-    private bool _selected;
-    private PointCollection _points = [];
+    public static IReadOnlyList<MixFunction> Functions { get; } = Enum.GetValues<MixFunction>();
+
+    private string _name = "", _typeGlyph = "\uE9D2", _sourceText = "", _members = "", _output = "–";
+    private bool _hasSource, _isMix, _isPlotted;
+    private int _functionIndex;
+    private CurvePlot? _plot;
+    private CurveReadingPoint? _reading;
     public string Id { get; } = id;
     public string Name { get => _name; private set => Set(ref _name, value); }
-    public string Source { get => _source; private set => Set(ref _source, value); }
+    public string TypeGlyph { get => _typeGlyph; private set => Set(ref _typeGlyph, value); }
+    public string SourceText { get => _sourceText; private set => Set(ref _sourceText, value); }
+    public string Members { get => _members; private set => Set(ref _members, value); }
     public string Output { get => _output; private set => Set(ref _output, value); }
-    public PointCollection Points { get => _points; private set => Set(ref _points, value); }
-    public bool Selected { get => _selected; set { if (Set(ref _selected, value)) Raise(nameof(SelectedOpacity)); } }
-    public double SelectedOpacity => Selected ? 1 : 0;
+    public bool HasSource { get => _hasSource; private set { if (Set(ref _hasSource, value)) { Raise(nameof(SourceButtonVisibility)); Raise(nameof(SourceTextVisibility)); } } }
+    public bool IsMix { get => _isMix; private set { if (Set(ref _isMix, value)) { Raise(nameof(MixVisibility)); Raise(nameof(SourceTextVisibility)); Raise(nameof(SpacerVisibility)); } } }
+    public bool IsPlotted { get => _isPlotted; private set { if (Set(ref _isPlotted, value)) { Raise(nameof(PlotVisibility)); Raise(nameof(SpacerVisibility)); } } }
+    public MixFunction Function => Functions[_functionIndex];
+    public int FunctionIndex { get => _functionIndex; private set => Set(ref _functionIndex, value); }
+    public CurvePlot? Plot { get => _plot; private set => Set(ref _plot, value); }
+    public CurveReadingPoint? Reading { get => _reading; private set => Set(ref _reading, value); }
+    public Visibility SourceButtonVisibility => HasSource ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MixVisibility => IsMix ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SourceTextVisibility => HasSource || IsMix ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility PlotVisibility => IsPlotted ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SpacerVisibility => IsPlotted || IsMix ? Visibility.Collapsed : Visibility.Visible;
 
-    public void Load(Curve curve)
+    public void Load(Session session, Curve curve)
     {
         Name = curve.Name;
+        HasSource = CurveShape.HasSource(curve);
+        IsMix = curve is MixCurve;
+        IsPlotted = curve is not (MixCurve or SyncCurve);
+        TypeGlyph = curve switch { MixCurve => "\uE8CB", SyncCurve => "\uE895", _ => "\uE9D2" };
+        if (curve is MixCurve m)
+        {
+            FunctionIndex = Math.Max(0, Functions.ToList().IndexOf(m.Function));
+            Members = string.Join(Environment.NewLine, m.CurveIds.Select(id => session.Curve(id)?.Name).OfType<string>());
+        }
         var shape = CurveShape.Of(curve);
         var max = curve.Unit == CurveUnit.Percent ? 100 : Math.Max(1, shape.Line.Count == 0 ? 1 : shape.Line.Max(p => p.Value));
-        var points = new PointCollection();
-        foreach (var p in shape.Line)
-            points.Add(new Point((p.Temperature - shape.RangeMin) / Math.Max(1, shape.RangeMax - shape.RangeMin) * 52, (1 - p.Value / max) * 24));
-        Points = points;
+        Plot = new CurvePlot(shape, max);
     }
 
     public void Update(Session session, Curve curve, CurveReading? reading)
     {
-        Source = curve switch
+        SourceText = curve switch
         {
             MixCurve m => $"{m.Function} of {m.CurveIds.Count}",
             FlatCurve => "Fixed speed",
             SyncCurve s => "Follows " + (session.Fan(s.FanId)?.DisplayName ?? "nothing"),
-            _ => session.SensorName(CurveShape.SourceOf(curve)) + " · " + session.Temperature(reading?.Input),
+            _ => session.Temperature(reading?.Input) + " · " + session.SensorName(CurveShape.SourceOf(curve)),
         };
         Output = reading?.Output is { } v ? curve.Unit == CurveUnit.Rpm ? $"{v:0} RPM" : $"{v:0} %" : "–";
+        Reading = new CurveReadingPoint(reading?.Input, reading?.Output);
     }
 }
 

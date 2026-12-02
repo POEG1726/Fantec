@@ -15,8 +15,6 @@ public enum FanState { Ok, Manual, Firmware, Alert }
 
 public sealed partial class FanRow(string id, Session session) : Observable
 {
-    public const string ManualId = "\u0001manual";
-
     private string _name = "", _duty = "–", _rpm = "–", _stateText = "–";
     private string? _status;
     private bool _enabled, _highlighted, _isManual, _expanded, _proportional;
@@ -122,10 +120,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
         set
         {
             if (value is null || !Set(ref _choice, value) || _loading || session.Fan(Id) is not { } fan) return;
-            var next = value.Id == ManualId
-                ? fan with { ManualDuty = fan.ManualDuty ?? 50, Enabled = true }
-                : fan with { ManualDuty = null, CurveId = value.Id, Enabled = fan.Enabled || value.Id is not null };
-            _ = session.EditAsync(c => c.UpsertFanAsync(next));
+            _ = session.EditAsync(c => c.UpsertFanAsync(fan with { ManualDuty = null, CurveId = value.Id, Enabled = fan.Enabled || value.Id is not null }));
         }
     }
 
@@ -146,8 +141,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
         IsManual = fan.ManualDuty is not null;
         if (fan.ManualDuty is { } manual && !Dragging) ManualDuty = manual;
         if (!_choices.SequenceEqual(choices)) Choices = choices;   // resetting a ComboBox's items on every edit is costly and closes an open list
-        var wanted = fan.ManualDuty is not null ? ManualId : fan.CurveId;
-        Choice = Choices.FirstOrDefault(c => c.Id == wanted) ?? Choices[0];
+        Choice = Choices.FirstOrDefault(c => c.Id == fan.CurveId) ?? Choices[0];   // Manual is in the card's menu; the box keeps the curve
         Raise(nameof(Choice));
         StepUpValue = fan.StepUp;
         StepDownValue = fan.StepDown;

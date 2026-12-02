@@ -22,6 +22,12 @@ public static class Look
         if (sender is DependencyObject root && Find(root, "Pill") is UIElement pill) pill.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>GotFocus handler for input boxes: removes the clear button (X). It exists only once the box has its template.</summary>
+    public static void HideClearButton(object sender, RoutedEventArgs e)
+    {
+        if (sender is DependencyObject root && Find(root, "DeleteButton") is { } button) button.MinWidth = button.MaxWidth = 0;
+    }
+
     private static FrameworkElement? Find(DependencyObject parent, string name)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

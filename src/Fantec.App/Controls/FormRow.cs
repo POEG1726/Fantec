@@ -25,11 +25,9 @@ public static class FormRow
 
     public static Grid Number(string label, double value, double min, double max, double step, Action<double> changed, string? help = null, double width = 112)
     {
-        var box = new NumberBox
-        {
-            Value = value, Minimum = min, Maximum = max, SmallChange = step, Width = width,
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
-        };
+        // No spin buttons: the compact ones float in a popup that does not scroll with the page. Arrow keys still step.
+        var box = new NumberBox { Value = value, Minimum = min, Maximum = max, SmallChange = step, Width = width };
+        box.GotFocus += Services.Look.HideClearButton;
         box.ValueChanged += (s, e) =>
         {
             if (double.IsNaN(e.NewValue)) { s.Value = e.OldValue; return; }
@@ -58,6 +56,7 @@ public static class FormRow
     public static Grid Text(string label, string value, Action<string> changed, double width = 180, string? help = null, string placeholder = "")
     {
         var box = new TextBox { Text = value, Width = width, PlaceholderText = placeholder };
+        box.GotFocus += Services.Look.HideClearButton;
         box.LostFocus += (_, _) => { if (box.Text != value) { value = box.Text; changed(value); } };
         return Labeled(label, box, help);
     }

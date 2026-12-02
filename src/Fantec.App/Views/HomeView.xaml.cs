@@ -29,6 +29,7 @@ public sealed partial class HomeView : UserControl
     }
 
     private void OnFadeLoaded(object sender, RoutedEventArgs e) => Motion.FadeLoaded(sender, e);
+    private void OnInputFocus(object sender, RoutedEventArgs e) => Look.HideClearButton(sender, e);
 
     /// <summary>Asks the window to open the sensor panel. The string is the curve that needs a source, or null to browse.</summary>
     public event Action<string?>? SensorsRequested;
@@ -43,7 +44,7 @@ public sealed partial class HomeView : UserControl
     private void LoadDocument()
     {
         var document = _session.Document;
-        var choices = new List<Choice> { new(null, "No curve"), new(FanRow.ManualId, "Manual") };
+        var choices = new List<Choice> { new(null, "No curve") };
         choices.AddRange(document.Curves.Select(c => new Choice(c.Id, c.Name)));
         foreach (var fan in document.Fans)
         {
@@ -219,7 +220,18 @@ public sealed partial class HomeView : UserControl
         {
             item.Tag = row;
             if (item.Text is "Hide" or "Show") item.Text = _session.Fan(row?.Id)?.Hidden == true ? "Show" : "Hide";
+            if (item is ToggleMenuFlyoutItem manual) manual.IsChecked = _session.Fan(row?.Id)?.ManualDuty is not null;
         }
+    }
+
+    // Manual starts at the speed the fan runs now; turning it off goes back to the chosen curve.
+    private async void OnManualFan(object sender, RoutedEventArgs e)
+    {
+        if (MenuFan(sender) is not { } row || _session.Fan(row.Id) is not { } fan) return;
+        var next = fan.ManualDuty is null
+            ? fan with { ManualDuty = row.DutyValue > 0 ? Math.Round(row.DutyValue) : 50, Enabled = true }
+            : fan with { ManualDuty = null };
+        await _session.EditAsync(c => c.UpsertFanAsync(next));
     }
 
     private static FanRow? MenuFan(object sender) => (sender as FrameworkElement)?.Tag as FanRow;

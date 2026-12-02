@@ -92,7 +92,7 @@ public static class BiosPanel
         stack.Children.Add(new InfoBar
         {
             IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = "Planning only",
-            Message = target.WriteUnavailableReason ?? "This build prepares the data and never writes the BIOS. Use the points below to enter the curve in the BIOS by hand.",
+            Message = "This build prepares the data and never writes the BIOS. Use the points below to enter the curve in the BIOS by hand.",
         });
 
         var rows = new StackPanel { Spacing = 4 };

@@ -170,24 +170,9 @@ internal static class Program
 
     private static void ShowMenu()
     {
-        Document document;
-        Snapshot snapshot;
-        lock (Gate) { document = _document; snapshot = _snapshot; }
-        const int open = 1, pause = 2, boost = 3, exit = 4, closeTray = 5, slotBase = 100;
-
+        const int quit = 1;
         var menu = CreatePopupMenu();
-        AppendMenu(menu, MF_STRING, open, "Open Fantec");
-        AppendMenu(menu, MF_SEPARATOR, 0, null);
-        var off = _connected ? 0u : MF_GRAYED;
-        foreach (var slot in document.Slots.Where(s => s.HasData))
-            AppendMenu(menu, MF_STRING | off | (document.ActiveSlot == slot.Index ? MF_CHECKED : 0), (nuint)(slotBase + slot.Index), slot.Name);
-        if (document.Slots.Any(s => s.HasData)) AppendMenu(menu, MF_SEPARATOR, 0, null);
-        var boosting = snapshot.BoostSecondsRemaining is > 0;
-        AppendMenu(menu, MF_STRING | off | (boosting ? MF_CHECKED : 0), boost, "Boost for 15 minutes");
-        AppendMenu(menu, MF_STRING | off | (snapshot.Paused ? MF_CHECKED : 0), pause, "Pause control");
-        AppendMenu(menu, MF_SEPARATOR, 0, null);
-        AppendMenu(menu, MF_STRING, closeTray, "Close tray icon");
-        AppendMenu(menu, MF_STRING | off, exit, "Stop Fantec, return fans to BIOS");
+        AppendMenu(menu, MF_STRING, quit, "Quit");
 
         GetCursorPos(out var point);
         SetForegroundWindow(_hwnd);
@@ -195,23 +180,35 @@ internal static class Program
         PostMessage(_hwnd, 0, 0, 0);
         DestroyMenu(menu);
 
-        switch (choice)
-        {
-            case 0: break;
-            case open: OpenApp(); break;
-            case pause: Run(() => _client.SetPausedAsync(!snapshot.Paused)); break;
-            case boost: Run(() => _client.BoostAsync(100, boosting ? 0 : 900)); break;
-            case closeTray: PostQuitMessage(0); break;
-            case exit: Run(async () => { await _client.ShutdownAsync(); PostMessage(_hwnd, WM_DESTROY, 0, 0); }); break;
-            default: Run(() => _client.LoadSlotAsync(choice - slotBase)); break;
-        }
+        if (choice == quit) _ = QuitAsync();
     }
 
-    private static void Run(Func<Task> action) => Task.Run(async () =>
+    // Returns the fans to the BIOS, stops the service, closes the window and the tray icon.
+    private static async Task QuitAsync()
     {
-        try { await action(); }
-        catch (Exception) { }      // the menu offers the action again; the service logs the reason
-    });
+        try
+        {
+            if (_connected) await _client.ShutdownAsync();
+        }
+        catch (Exception)
+        {
+            if (_connected) return;      // still controlling fans: keep the icon, so Quit can be tried again
+        }
+        CloseApp();
+        PostMessage(_hwnd, WM_DESTROY, 0, 0);
+    }
+
+    private static void CloseApp()
+    {
+        foreach (var process in Process.GetProcessesByName("Fantec.App"))
+        {
+            using (process)
+            {
+                try { if (process.SessionId == Process.GetCurrentProcess().SessionId) process.CloseMainWindow(); }
+                catch (Exception) { }      // it has just exited
+            }
+        }
+    }
 
     private static void OpenApp()
     {

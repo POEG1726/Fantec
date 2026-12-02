@@ -2,7 +2,6 @@ using System.Runtime.Versioning;
 using Fantec.Client;
 using Fantec.Contracts;
 using Fantec.Core;
-using Fantec.Hardware.Transport;
 using Fantec.Service;
 using Xunit;
 
@@ -12,7 +11,7 @@ namespace Fantec.Backend.Tests;
 public sealed class ServiceFaultTests
 {
     [Fact]
-    public async Task SimulatedHostFailureRestoresOutputsLogsAndReturnsNonZero()
+    public async Task BackendFailureRestoresOutputsLogsAndReturnsNonZero()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var pipe = "fantec-backend-failure-" + Guid.NewGuid().ToString("N");
@@ -32,9 +31,7 @@ public sealed class ServiceFaultTests
             finally { backend.TriggerFailure(); }
 
             Assert.Null(backend.GetDuty("rear"));
-            Assert.Contains("Simulated transport failure", File.ReadAllText(Path.Combine(data, "service-error.log")));
-            Assert.Contains(new EventJournal(data).Latest(10),
-                entry => entry.Level == EventLevel.Error && entry.Message == "Simulated transport failure.");
+            Assert.Contains("The hardware host closed the connection", File.ReadAllText(Path.Combine(data, "service-error.log")));
         }
         finally { Directory.Delete(data, recursive: true); }
     }
@@ -54,7 +51,7 @@ public sealed class ServiceFaultTests
             if (fail)
             {
                 simulator.SetDuty("rear", 70);
-                throw new HardwareHostException("Simulated transport failure.");
+                throw new IOException("The hardware host closed the connection.");
             }
             simulator.Advance(elapsed);
         }

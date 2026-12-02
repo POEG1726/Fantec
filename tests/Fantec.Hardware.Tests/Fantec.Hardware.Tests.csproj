@@ -11,7 +11,5 @@
     <ProjectReference Include="../../src/Fantec.Core/Fantec.Core.csproj" />
     <ProjectReference Include="../../src/Fantec.Hardware.Transport/Fantec.Hardware.Transport.csproj" />
     <Compile Include="../../src/Fantec.Hardware/LhmPolling.cs" Link="LhmPolling.cs" />
-    <Compile Include="../../src/Fantec.Hardware/NctFanJournal.cs" Link="NctFanJournal.cs" />
-    <Compile Include="../../src/Fantec.Hardware/NctFanSession.cs" Link="NctFanSession.cs" />
   </ItemGroup>
 </Project>

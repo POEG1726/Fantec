@@ -25,6 +25,8 @@ public sealed partial class FanRow(string id, Session session) : Observable
     private IReadOnlyList<Choice> _choices = [];
     private Choice? _choice;
     private bool _loading;
+    private bool? _wantEnabled;
+    private bool _sendingEnabled;
 
     public string Id { get; } = id;
     public string Name { get => _name; private set => Set(ref _name, value); }
@@ -89,8 +91,28 @@ public sealed partial class FanRow(string id, Session session) : Observable
         get => _enabled;
         set
         {
-            if (!Set(ref _enabled, value) || _loading || session.Fan(Id) is not { } fan) return;
-            _ = session.EditAsync(c => c.UpsertFanAsync(fan with { Enabled = value }));
+            if (!Set(ref _enabled, value) || _loading) return;
+            _wantEnabled = value;
+            if (!_sendingEnabled) _ = SendEnabledAsync();
+        }
+    }
+
+    // Clicks made while a change is on its way fold into one follow-up, so the switch ends on the last click.
+    private async Task SendEnabledAsync()
+    {
+        _sendingEnabled = true;
+        while (_wantEnabled is { } want)
+        {
+            _wantEnabled = null;
+            if (session.Fan(Id) is { } fan && fan.Enabled != want)
+                await session.EditAsync(c => c.UpsertFanAsync(fan with { Enabled = want }));
+        }
+        _sendingEnabled = false;
+        if (session.Fan(Id) is { } current)
+        {
+            _loading = true;
+            Enabled = current.Enabled;
+            _loading = false;
         }
     }
 
@@ -120,7 +142,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
     {
         _loading = true;
         Name = fan.DisplayName;
-        Enabled = fan.Enabled;
+        if (!_sendingEnabled) Enabled = fan.Enabled;
         IsManual = fan.ManualDuty is not null;
         if (fan.ManualDuty is { } manual && !Dragging) ManualDuty = manual;
         if (!_choices.SequenceEqual(choices)) Choices = choices;   // resetting a ComboBox's items on every edit is costly and closes an open list
@@ -151,18 +173,14 @@ public sealed partial class FanRow(string id, Session session) : Observable
             FanStatus.Override => ("Override", FanState.Ok),
             FanStatus.Boost => ("Boost", FanState.Ok),
             FanStatus.Calibrating => ("Calibrating", FanState.Ok),
-            FanStatus.Stalled => ("Stalled", FanState.Alert),
             FanStatus.SensorMissing => ("Sensor missing", FanState.Alert),
             FanStatus.Critical => ("Critical", FanState.Alert),
-            FanStatus.ControlFailed => ("Control failed", FanState.Alert),
             _ => ("–", FanState.Firmware),
         };
         Status = reading?.Status switch
         {
-            FanStatus.Stalled => "Fan is not spinning",
             FanStatus.SensorMissing => "Temperature source is missing, running at 100 %",
             FanStatus.Critical => "Critical temperature, running at 100 %",
-            FanStatus.ControlFailed => reading.Actual is { } at ? $"The fan does not follow its setting, running at {at:0} %" : "The fan does not follow its setting",
             _ => null,
         };
     }

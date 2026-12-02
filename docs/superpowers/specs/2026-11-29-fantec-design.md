@@ -68,10 +68,10 @@ Out of scope now: update checks and translations (no release channel, English on
 5. **Profile slots**: 4 empty slots, up to 10, rename, save (confirm overwrite), load, clear. No presets. A
    used slot shows its save date. About lives inside Settings, not in the sidebar.
    A profile holds fans, curves and curve sources; custom sensors, pins and settings are global.
-6. **CLI** and **MCP** for agents. MCP is refused unless enabled in Settings (default off); checked on every call by
-   the service. `allowWrites` is separate, default off. MCP never exposes firmware writes, calibration needs allowWrites.
+6. **CLI** and **MCP** for agents. Both are always available to users who can open the pipe. MCP never exposes
+   firmware writes, settings, file transfers or shutdown.
 7. **Critical temperature override**: any chosen sensor over its limit forces 100 % until it falls 5 °C below.
-8. **Stall and failure alert**: duty above start % but RPM 0 for 5 s → kick to 100 %, alert, event log.
+8. **Kick-start**: a stopped fan that should run gets a duty rising from its start duty.
 9. **Automatic profile rules**: process running, time of day. Priority ordered; manual load suspends rules until cleared.
 10. **Boost**: all fans to N % for M minutes; **temporary override** per fan with expiry.
 11. **History** ring buffer (10 min at 1 Hz) and event log.
@@ -90,36 +90,19 @@ sources → pair fans (automatic, editable) → identify and name each fan (spin
 Entry points: **Calibrate** and **Pair** buttons at the top right of Home, and assisted setup.
 
 
-Goal: as fast as possible while accurate, never all fans loud at once.
+Goal: simple and lenient. RPM jitter never fails a fan.
 
-- Select one or many paired fans. Two groups: Rising starts at 0 % and sweeps up; Falling starts at 100 % and sweeps
-  down, at the same time. Then each group reverses, so every fan gets both directions (start and stop differ by
-  hysteresis). Groups are balanced by estimated max RPM; at most `ceil(n/2)` fans are at or above 90 % in any step. The sum of
-  duties stays about constant.
-- Initial targets are ramped, not jumped (max 20 %/s).
-- Coarse 10 % steps, then refine only where needed: around start, stop and non-linear spots (≥ 2 % resolution).
-- Settling is adaptive: regress RPM over a sliding window; settled when slope < 1 %/s for 1 s, else up to 8 s. No fixed waits.
-- With duty readback, calibration and pairing wait for the output to reach the command within 0.5 percentage points
-  before taking settled RPM samples. Calibration stores the measured duty on the RPM axis. Headers with a known slow
-  output ramp can receive the new target in one command and use their own ramp. The simulator includes direct headers
-  and headers with a 4.5-second command delay and a 5 percentage-point-per-second ramp. Wait budgets account for this
-  delay and travel time. Backends without duty readback continue to sample against the command.
-- Use the median of at least three fresh tach readings per point. Repeat once when their spread exceeds 3 % away from
-  the start or stop bracket. In the bracket, pulsing counts as zero steady RPM and the lowest steady point defines the
-  threshold. Refinement allows about 30 seconds of extra sampling beyond its normal settling windows per fan.
-  An individual measurement failure restores that fan and lets the others continue. A batch interrupted by a safety
-  guard restores all outputs without committing any results.
+- Select one or many paired fans. Every second fan starts at 100 % and sweeps down, the others start at 0 % and sweep
+  up. Then each reverses, so every fan gets both directions (start and stop differ by hysteresis). The coarse steps
+  move together, so the sum of duties stays about constant.
+- Duty changes ramp at 20 %/s.
+- Coarse 10 % steps, then 2 % steps between the last stopped and the first spinning duty in each direction.
+- Each point waits a fixed 2 s, then records the median RPM of the next 3 s. It counts as spinning when the lowest
+  sample is above 15 RPM and at least half the median. A fan that never spins gets an error, the others keep their results.
   The simulator refreshes once per second and reports integer RPM from two pulses per revolution, using a 1 MHz
   timer and small seeded timing jitter.
-- Pump protection follows the assigned role. Pump duty stays at or above the configured floor (60 % by default).
-  During calibration or pairing, a pump that reports 0 RPM immediately returns to its prior safe output, or 100 %
-  when that duty was below the floor. The operation aborts and restores the other outputs.
-- CPU-cooling fans start in Falling and slow down after the other fans. When multiple CPU coolers are selected,
-  only one enters its low-duty sweep at a time. The others keep running while that cooler can stop.
-- Respect the temperature limit (85 °C by default) and cancel immediately when an eligible reading reaches it.
-  A visible CPU or GPU reading already at or above the limit blocks startup. Hidden inputs and initially hot readings from
-  other groups are ignored for that run. Hold outputs for up to three seconds when a required tach signal is missing.
-  Restore outputs on every exit and apply calibration or pairing results only on success.
+- A pump never goes below the configured floor (60 % by default).
+- Each fan returns to its prior control when it finishes. Cancel restores every fan without results.
 - Progress: per fan phase, duty, RPM, percent and remaining seconds.
 
 ## BIOS export: MSI MPG B850M EDGE TI MAX WIFI (MS-7E92), BIOS 1.A33
@@ -139,12 +122,10 @@ Established by offline static analysis. The checked-in field inventory records t
 Design: `Fantec.Bios` turns a Fantec curve into at most 4 points, maps the source
 (unsupported source, RPM mode, Auto, Trigger, Sync → refused with a reason; Mix → sampled only if all inputs share one BIOS
 source), shows the maximum fitting error, and produces a patched copy of a supplied base buffer plus a field diff. Only known fan
-fields may change. Firmware access sits behind `IFirmwareVariableStore`; only the file/memory store is used now. The Win32
-store compiles but requires: `--hardware`, exact board and BIOS match, exact size, attributes preserved, backup written and
-re-read first, explicit user confirmation, read-back compare. Not available over MCP.
+fields may change. Fantec never writes the firmware variable.
 
 ## Runtime
 
-Service (AOT) owns state, 1 Hz loop, named pipe `fantec-v1` (JSON lines), ACL: current user, SYSTEM, Administrators.
-On exit, crash or sleep all outputs go back to firmware control; a heartbeat watchdog does the same.
+Service (AOT) owns state, 1 Hz loop, named pipe `fantec-v1` (JSON lines), ACL: service account, SYSTEM, Administrators,
+authenticated users. On exit, pause or sleep all outputs go back to firmware control.
 Data: `%ProgramData%\Fantec` in service mode, `%LocalAppData%\Fantec` in console mode, or `--data-dir`.

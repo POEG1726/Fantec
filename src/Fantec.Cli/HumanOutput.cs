@@ -10,6 +10,7 @@ internal static class HumanOutput
     public static string Format(JsonElement result, Command command, IReadOnlyList<Fan> fans) => command.Method switch
     {
         "getSnapshot" => SnapshotText(Read<Snapshot>(result), fans),
+        "getTelemetry" => TelemetryText(Read<TelemetryFrame>(result)),
         "getHistory" => HistoryText(Read<History>(result)),
         "getEvents" => EventText(Read<IReadOnlyList<EventEntry>>(result)),
         "evaluateCurve" => result.ValueKind == JsonValueKind.Null ? "Curve output unavailable." : $"Curve output {result.GetDouble():0.###}",
@@ -65,6 +66,29 @@ internal static class HumanOutput
         return text.ToString().TrimEnd();
     }
 
+    private static string TelemetryText(TelemetryFrame frame)
+    {
+        StringBuilder text = new();
+        text.AppendLine($"Telemetry sample {frame.Sequence}  {frame.When:O}");
+        if (frame.Readings.Count == 0) text.AppendLine("No telemetry available.");
+        foreach (var group in frame.Readings.GroupBy(reading => reading.Group))
+        {
+            text.AppendLine(group.Key);
+            foreach (var reading in group)
+            {
+                var unit = reading.Kind switch
+                {
+                    TelemetryKind.Power => " W",
+                    TelemetryKind.Clock => " MHz",
+                    TelemetryKind.Load => " %",
+                    _ => ""
+                };
+                text.AppendLine($"  {reading.Name,-24} {Value(reading.Value, unit),12}  {reading.Id}");
+            }
+        }
+        return text.ToString().TrimEnd();
+    }
+
     private static string DocumentText(Document document)
     {
         StringBuilder text = new();
@@ -89,9 +113,7 @@ internal static class HumanOutput
         text.AppendLine($"Custom sensors ({document.CustomSensors.Count})");
         foreach (var sensor in document.CustomSensors)
             text.AppendLine($"  {sensor.Name,-24} {sensor.Id}");
-        text.Append($"\nMCP {(document.Settings.McpEnabled ? "enabled" : "disabled")}  "
-            + $"writes {(document.Settings.McpAllowWrites ? "enabled" : "disabled")}");
-        return text.ToString();
+        return text.ToString().TrimEnd();
     }
 
     private static string HistoryText(History history)
@@ -129,7 +151,6 @@ internal static class HumanOutput
         foreach (var target in targets)
         {
             text.AppendLine($"{target.DisplayName}  ({target.Id})");
-            if (!target.WriteAvailable) text.AppendLine($"  Write unavailable  {target.WriteUnavailableReason}");
             foreach (var header in target.Headers)
                 text.AppendLine($"  {header.Name,-14} {header.Id,-12} {string.Join(", ", header.Sources)}");
         }

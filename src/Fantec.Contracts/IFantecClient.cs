@@ -1,7 +1,7 @@
 namespace Fantec.Contracts;
 
 public enum ClientKind { Ui, Tray, Cli, Mcp }
-public enum ErrorCode { NotConnected, NotFound, Invalid, Conflict, McpDisabled, WritesDisabled, Busy, Unsupported, Internal }
+public enum ErrorCode { NotConnected, NotFound, Invalid, Conflict, Busy, Unsupported, Internal }
 
 public sealed class FantecException(ErrorCode code, string message) : Exception(message)
 {
@@ -22,6 +22,7 @@ public interface IFantecClient : IAsyncDisposable
 
     Task<Document> GetDocumentAsync(CancellationToken ct = default);
     Task<Snapshot> GetSnapshotAsync(CancellationToken ct = default);
+    Task<TelemetryFrame> GetTelemetryAsync(CancellationToken ct = default);
     Task<History> GetHistoryAsync(IReadOnlyList<string> ids, CancellationToken ct = default);
     Task<IReadOnlyList<EventEntry>> GetEventsAsync(int max, CancellationToken ct = default);
 

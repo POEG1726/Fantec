@@ -12,6 +12,7 @@ namespace Fantec.Contracts;
 [JsonSerializable(typeof(PipeMessage))]
 [JsonSerializable(typeof(Document))]
 [JsonSerializable(typeof(Snapshot))]
+[JsonSerializable(typeof(TelemetryFrame))]
 [JsonSerializable(typeof(History))]
 [JsonSerializable(typeof(EventEntry))]
 [JsonSerializable(typeof(EventEntry[]))]

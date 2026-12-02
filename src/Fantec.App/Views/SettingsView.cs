@@ -67,7 +67,6 @@ public sealed partial class SettingsView : UserControl
         fans.Children.Add(FormRow.Number("Update interval ms", s.UpdateIntervalMilliseconds, 250, 5000, 250, v => Save(x => x with { UpdateIntervalMilliseconds = (int)v }),
             "How often fans are adjusted and readings refresh. Shorter reacts faster and uses more CPU."));
         fans.Children.Add(FormRow.Number("Pump minimum %", s.PumpMinimumDuty, 0, 100, 5, v => Save(x => x with { PumpMinimumDuty = v })));
-        fans.Children.Add(FormRow.Number("Calibration stops above °C", s.CalibrationTemperatureLimit, 50, 110, 1, v => Save(x => x with { CalibrationTemperatureLimit = v })));
         fans.Children.Add(Row("Reset minimum and maximum readings", "Reset", () => _ = _session.RunAsync(() => _session.Client.ResetMinMaxAsync())));
 
         var critical = Section("Critical temperatures");
@@ -91,9 +90,10 @@ public sealed partial class SettingsView : UserControl
         })));
 
         var start = Section("Startup");
-        start.Children.Add(FormRow.Note("Fan control runs as a service and starts with Windows. These settings only affect what you see."));
-        start.Children.Add(FormRow.Toggle("Tray icon at sign-in", s.StartWithWindows, v => Save(x => x with { StartWithWindows = v })));
-        start.Children.Add(FormRow.Toggle("Open the window at sign-in", !s.StartMinimized, v => Save(x => x with { StartMinimized = !v })));
+        start.Children.Add(FormRow.Note("When this is off, the BIOS controls the fans after a restart until you open Fantec."));
+        start.Children.Add(FormRow.Toggle("Start with Windows", s.StartWithWindows, v => SaveAndRebuild(x => x with { StartWithWindows = v })));
+        if (s.StartWithWindows)
+            start.Children.Add(FormRow.Toggle("Open the window at sign-in", !s.StartMinimized, v => Save(x => x with { StartMinimized = !v })));
         start.Children.Add(FormRow.Number("Startup delay s", s.StartupDelaySeconds, 0, 300, 1, v => Save(x => x with { StartupDelaySeconds = (int)v })));
         start.Children.Add(FormRow.Toggle("Restore unsaved changes after a restart", s.RestoreDraftOnStart, v => Save(x => x with { RestoreDraftOnStart = v })));
 
@@ -116,17 +116,12 @@ public sealed partial class SettingsView : UserControl
             id => SaveAndRebuild(x => x with { TrayIcons = [.. x.TrayIcons, new(Guid.NewGuid().ToString("N"), id, "#FFFFFF")] }), includeFans: true));
 
         var agents = Section("Agent access");
-        agents.Children.Add(FormRow.Toggle("Enable MCP server", s.McpEnabled, v => SaveAndRebuild(x => x with { McpEnabled = v })));
-        if (s.McpEnabled)
+        agents.Children.Add(Row("MCP client command: fantec mcp", "Copy", () =>
         {
-            agents.Children.Add(FormRow.Toggle("Allow changes", s.McpAllowWrites, v => Save(x => x with { McpAllowWrites = v }), "Off: agents can only read. BIOS writing is never available to agents."));
-            agents.Children.Add(Row("Client command: fantec mcp", "Copy", () =>
-            {
-                var package = new DataPackage();
-                package.SetText($"\"{Path.Combine(AppContext.BaseDirectory, "fantec.exe")}\" mcp");
-                Clipboard.SetContent(package);
-            }));
-        }
+            var package = new DataPackage();
+            package.SetText($"\"{Path.Combine(AppContext.BaseDirectory, "fantec.exe")}\" mcp");
+            Clipboard.SetContent(package);
+        }));
         agents.Children.Add(FormRow.Note("The command line tool is fantec.exe in the program folder. Run fantec --help."));
 
         var tools = Section("Tools");

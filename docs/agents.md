@@ -5,6 +5,7 @@ Start the simulator and use the same pipe name on the server and clients.
 ```powershell
 Fantec.Service.exe --simulate --demo --data-dir .\fantec-data --pipe fantec-demo
 fantec --pipe fantec-demo get-snapshot
+fantec --pipe fantec-demo --json get-telemetry
 fantec --pipe fantec-demo --json get-document
 ```
 
@@ -16,7 +17,7 @@ Run `fantec --help` for command arguments. Document objects use the same shape a
 
 | Task | Commands |
 | --- | --- |
-| Inspect state | `get-document`, `get-snapshot`, `get-history [ids...]`, `get-events [max]` |
+| Inspect state | `get-document`, `get-snapshot`, `get-telemetry`, `get-history [ids...]`, `get-events [max]` |
 | Edit state | `upsert-fan <fan.json>`, `upsert-curve <curve.json>`, `delete-curve <id>`, `upsert-custom-sensor <sensor.json>`, `delete-custom-sensor <id>`, `update-settings <settings.json>`, `evaluate-curve <curve.json> <temperature>` |
 | Recover edits | `undo`, `redo`, `discard-draft`, `restore-last-unsaved`, `dismiss-draft-notice` |
 | Manage profiles | `save-slot <index> [--overwrite]`, `load-slot <index>`, `rename-slot <index> <name>`, `clear-slot <index>`, `add-slot` |
@@ -26,6 +27,8 @@ Run `fantec --help` for command arguments. Document objects use the same shape a
 | Plan a BIOS export | `get-bios-targets`, `plan-bios-export <targetId> <assignments.json> [base-image.bin]` |
 
 Temperatures are in Celsius, duties are percentages and durations are in seconds. Pass zero seconds to clear a boost or a fan override. Use `get-snapshot` to monitor calibration and pairing after starting either operation. A BIOS plan accepts an optional raw `HwmSetupData` buffer and returns the patched copy as `patchedBase64` in JSON.
+
+`get-telemetry` returns CPU and GPU power in watts, clocks in MHz, and load in percent. CPU effective clocks appear when the backend exposes them. The JSON response contains `sequence`, `when`, and `readings`. Each reading has `id`, `name`, `group`, `kind`, and a `value` when available. Match `sequence` and `when` to the snapshot from the same sample. The service collects telemetry on demand alongside the normal readings, with the same freshness policy as `get-snapshot` and the regular sampling cadence during calibration or pairing.
 
 | Compatibility switch | Behavior |
 | --- | --- |
@@ -40,17 +43,7 @@ Compatibility switch meanings follow the public [Fan Control command-line docume
 
 ## MCP over stdio
 
-Set `mcpEnabled` in Settings while the service is running. Set `mcpAllowWrites` separately to allow fan, curve, profile and runtime changes, including calibration. Both settings start disabled. This example enables reads through the CLI.
-
-```powershell
-$document = fantec --pipe fantec-demo --json get-document | ConvertFrom-Json
-$document.settings.mcpEnabled = $true
-$document.settings.mcpAllowWrites = $false
-$document.settings | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 settings.json
-fantec --pipe fantec-demo update-settings settings.json
-```
-
-Configure the MCP client to launch the CLI as a subprocess with the arguments below.
+MCP is always available to anyone who can use the CLI. Configure the MCP client to launch the CLI as a subprocess with the arguments below.
 
 ```json
 {
@@ -59,16 +52,16 @@ Configure the MCP client to launch the CLI as a subprocess with the arguments be
 }
 ```
 
-Use `tools/list` to discover the camel-case tools and their schemas. `getDocument` returns object IDs and `getSnapshot` returns current readings. For example, call `getHistory` with `{"ids":["temp.cpu.package"]}`, or call `boost` with `{"duty":80,"seconds":120}` when writes are enabled. For a populated slot, `saveSlot` also requires `"overwrite":true`. The service checks MCP settings on every operation, so changes take effect on an open connection.
+Use `tools/list` to discover the camel-case tools and their schemas. `getDocument` returns object IDs and `getSnapshot` returns current fan and temperature readings. Call the read-only `getTelemetry` with `{}` for power, clocks and load. For example, call `getHistory` with `{"ids":["temp.cpu.package"]}`, or call `boost` with `{"duty":80,"seconds":120}`. For a populated slot, `saveSlot` also requires `"overwrite":true`.
 
-Use the local CLI for settings changes, configuration file transfers and service shutdown. The MCP BIOS operation is a dry run against a supplied buffer. Stdout carries only MCP protocol messages.
+MCP does not offer settings changes, configuration file transfers or service shutdown. Use the CLI for those. The MCP BIOS operation is a dry run against a supplied buffer. Stdout carries only MCP protocol messages.
 
 ## Service and profile behavior
 
 Console mode uses `%LocalAppData%\Fantec`. The installed service uses `%ProgramData%\Fantec`, which the installer restricts to SYSTEM and Administrators. `--data-dir` overrides the directory in both modes.
 
-The installed service runs under LocalSystem. The installer grants the local INTERACTIVE group access to the named pipe through `--user-sid S-1-5-4`. The pipe also grants access to its service account, SYSTEM and Administrators. File import and export use the caller's Windows permissions. The service records startup and runtime failures in `service-error.log` in its data directory.
+The installed service runs under LocalSystem. Administrators, SYSTEM, the service account and any signed-in user can use the named pipe, including users connected over SSH. File import and export use the caller's Windows permissions. The service records startup and runtime failures in `service-error.log` in its data directory.
 
 Use `--fast <factor>` for simulator time scaling. `Fantec.Service.exe --demo` seeds a fresh data directory and recovers its journal on subsequent runs. `Fantec.App.exe --demo` starts a separate simulated service on a private pipe. [Hardware packaging and offline BIOS export](hardware-and-bios.md)
 
-Manually loading a slot suspends automatic profile rules. Use `set-paused false` to resume the rules. Smaller rule priority numbers run first. Profile operations keep settings and custom sensors global. Fantec file import loads both the profile and global settings from the file while preserving the service's MCP permissions.
+Manually loading a slot suspends automatic profile rules. Use `set-paused false` to resume the rules. Smaller rule priority numbers run first. Profile operations keep settings and custom sensors global. Fantec file import loads both the profile and global settings from the file.

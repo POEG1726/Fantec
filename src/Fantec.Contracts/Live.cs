@@ -15,7 +15,11 @@ public sealed record SensorReading
     public double? Max { get; init; }
 }
 
-public enum FanStatus { Firmware, Following, Manual, Override, Boost, Critical, Calibrating, SensorMissing, Stalled, ControlFailed }
+public enum TelemetryKind { Power, Clock, Load }
+public sealed record TelemetryReading(string Id, string Name, string Group, TelemetryKind Kind, double? Value);
+public sealed record TelemetryFrame(long Sequence, DateTimeOffset When, IReadOnlyList<TelemetryReading> Readings);
+
+public enum FanStatus { Firmware, Following, Manual, Override, Boost, Critical, Calibrating, SensorMissing }
 
 public sealed record FanReading
 {
@@ -88,7 +92,7 @@ public sealed record History(DateTimeOffset Start, double IntervalSeconds, IRead
 // BIOS export
 
 public sealed record BiosHeader(string Id, string Name, IReadOnlyList<string> Sources);
-public sealed record BiosTarget(string Id, string Board, string BiosVersion, IReadOnlyList<BiosHeader> Headers, bool WriteAvailable, string? WriteUnavailableReason)
+public sealed record BiosTarget(string Id, string Board, string BiosVersion, IReadOnlyList<BiosHeader> Headers)
 {
     public string? BoardVersion { get; init; }
 

@@ -18,19 +18,24 @@ internal sealed class ServiceHost : IDisposable
     private readonly object gate = new();
     private readonly ServiceOptions options;
     private readonly CancellationTokenSource lifetime = new();
-    private readonly TaskCompletionSource<Exception> externalFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<Session> sessions = [];
     private readonly FileStream lease;
     private readonly IControlBackend backend;
     private readonly ControlEngine engine;
     private readonly TimeProvider clock;
     private readonly PipeSecurity security;
-    private TaskCompletionSource? snapshotRefresh;
+    private readonly StartupReconciler? startup;
+    private readonly Func<Task>? requestWindowsStop;
+    private TaskCompletionSource<SnapshotRead>? snapshotRefresh;
+    private bool telemetryRequested;
 
-    public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null)
+    public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null,
+        StartupReconciler? startup = null, Func<Task>? requestWindowsStop = null)
     {
         this.options = options;
-        security = MakeSecurity(options.UserSid);
+        this.startup = startup;
+        this.requestWindowsStop = requestWindowsStop;
+        security = MakeSecurity();
         Directory.CreateDirectory(options.DataDirectory);
         lease = new FileStream(Path.Combine(options.DataDirectory, "service.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         IControlBackend? created = null;
@@ -39,31 +44,34 @@ internal sealed class ServiceHost : IDisposable
             clock = options.Speed == 1 ? TimeProvider.System : new SimulationClock(TimeProvider.System, options.Speed);
             if (options.Hardware)
             {
-                var startup = DocumentStore.ReadStartupDocument(options.DataDirectory) ?? new Document();
-                created = HardwareProcessBackend.Start(true, options.DataDirectory, HardwarePollingPolicy.For(startup, fullRate: true),
-                    HardwarePollingPolicy.RetainControls(startup), clock);
+                var document = DocumentStore.ReadStartupDocument(options.DataDirectory) ?? new Document();
+                created = HardwareProcessBackend.Start(HardwarePollingPolicy.For(document, fullRate: true));
             }
             else created = simulationBackend ?? new SimulatorBackend(clock);
             backend = created;
             var seed = backend is SimulatorBackend simulator ? simulator.CreateDocument(options.Demo) : new Document();
             engine = new ControlEngine(backend, options.DataDirectory, seed, clock, ProcessRunning);
-            engine.DocumentChanged += doc => Broadcast("documentChanged", doc);
+            startup?.Update(engine.Document.Settings.StartWithWindows);
+            engine.DocumentChanged += doc =>
+            {
+                startup?.Update(doc.Settings.StartWithWindows);
+                Broadcast("documentChanged", doc);
+            };
             engine.SnapshotReceived += snapshot => Broadcast("snapshot", snapshot);
             engine.EventLogged += entry => Broadcast("eventLogged", entry);
         }
-        catch (Exception error)
+        catch
         {
-            try { created?.Restore(); }
-            catch (Exception cleanupError) { ServiceErrorLog.Write(options.DataDirectory, cleanupError); }
-            try { (created as IDisposable)?.Dispose(); }
-            catch (Exception cleanupError) { ServiceErrorLog.Write(options.DataDirectory, cleanupError); }
+            try
+            {
+                created?.Restore();
+                (created as IDisposable)?.Dispose();
+            }
             finally
             {
                 lease.Dispose();
                 lifetime.Dispose();
             }
-            if (error is HardwareHostException)
-                new EventJournal(options.DataDirectory).Add(new EventEntry(DateTimeOffset.UtcNow, EventLevel.Error, error.Message, null));
             throw;
         }
     }
@@ -75,37 +83,27 @@ internal sealed class ServiceHost : IDisposable
         return processes.Length > 0;
     }
 
-    private static PipeSecurity MakeSecurity(SecurityIdentifier? user)
+    // Administrators, SYSTEM, the service account and any signed-in user (local or remote) can use the pipe.
+    private static PipeSecurity MakeSecurity()
     {
         using var identity = WindowsIdentity.GetCurrent();
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(true, false);
-        var network = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
-        security.AddAccessRule(new PipeAccessRule(network, PipeAccessRights.FullControl, AccessControlType.Deny));
-        var sids = new HashSet<SecurityIdentifier>
-        {
-            identity.User ?? throw new InvalidOperationException("The service account has no SID."),
-            new(WellKnownSidType.LocalSystemSid, null),
-            new(WellKnownSidType.BuiltinAdministratorsSid, null)
-        };
-        foreach (var sid in sids) security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));
-        if (user is not null && !sids.Contains(user))
-            security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite | PipeAccessRights.ReadPermissions, AccessControlType.Allow));
+        SecurityIdentifier[] owners = [identity.User!, new(WellKnownSidType.LocalSystemSid, null), new(WellKnownSidType.BuiltinAdministratorsSid, null)];
+        foreach (var sid in owners)
+            security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+            PipeAccessRights.ReadWrite, AccessControlType.Allow));
         return security;
     }
 
     public async Task RunAsync()
     {
+        var reconcile = startup?.RunInBackground();
         var ticks = TickAsync();
         var accept = AcceptAsync();
-        var signal = externalFailure.Task;
         Exception? failure = null;
-        try
-        {
-            var completed = await Task.WhenAny(ticks, accept, signal).ConfigureAwait(false);
-            if (completed == signal) throw await signal.ConfigureAwait(false);
-            await completed.ConfigureAwait(false);
-        }
+        try { await await Task.WhenAny(ticks, accept).ConfigureAwait(false); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) { failure = ex; }
 
@@ -113,7 +111,6 @@ internal sealed class ServiceHost : IDisposable
         try { await Task.WhenAll(ticks, accept).ConfigureAwait(false); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) { failure ??= ex; }
-        if (signal.IsCompletedSuccessfully) failure ??= signal.Result;
 
         try { EmergencyRestore(); }
         catch (Exception ex)
@@ -121,15 +118,13 @@ internal sealed class ServiceHost : IDisposable
             if (failure is not null) ServiceErrorLog.Write(options.DataDirectory, ex);
             failure ??= ex;
         }
-        if (failure is HardwareHostException hardware)
-        {
-            lock (gate) engine.Log(EventLevel.Error, hardware.Message);
-        }
 
         Task[] connections;
         lock (gate) connections = sessions.Select(x => x.Completion).ToArray();
         try { await Task.WhenAll(connections).ConfigureAwait(false); }
         catch (Exception ex) { failure ??= ex; }
+        startup?.Complete();
+        if (reconcile is not null) await reconcile.ConfigureAwait(false);
         if (failure is not null) ExceptionDispatchInfo.Throw(failure);
     }
 
@@ -137,11 +132,7 @@ internal sealed class ServiceHost : IDisposable
 
     public void SetSuspended(bool value)
     {
-        lock (gate)
-        {
-            try { engine.SetSuspended(value); }
-            catch (Exception ex) { externalFailure.TrySetResult(ex); }
-        }
+        lock (gate) engine.SetSuspended(value);
     }
 
     public void EmergencyRestore()
@@ -184,11 +175,13 @@ internal sealed class ServiceHost : IDisposable
                     var refresh = waiting is not null && engine.NeedsSnapshotRefresh;
                     var previous = engine.Snapshot.Sequence;
                     // Use the normal engine read slot and timeout, even with several waiting clients.
-                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh);
-                    if (waiting is not null && (!refresh || engine.Snapshot.Sequence != previous))
+                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh, telemetryRequested);
+                    if (waiting is not null && (engine.Snapshot.Sequence != previous ||
+                        !refresh && (!telemetryRequested || !engine.NeedsTelemetry)))
                     {
                         snapshotRefresh = null;
-                        waiting.SetResult();
+                        telemetryRequested = false;
+                        waiting.SetResult(new(engine.Snapshot, engine.Telemetry));
                     }
                 }
             }
@@ -225,20 +218,19 @@ internal sealed class ServiceHost : IDisposable
         {
             while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
-                if (line.Length > 4_194_304) break;
                 PipeRequest? request;
                 try { request = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeRequest>()); }
                 catch (JsonException) { break; }
                 if (request is null) break;
-                Task? refresh;
+                Task<SnapshotRead>? refresh;
                 lock (gate)
                 {
                     if (Handle(session, request, out refresh) is { } reply)
                         session.Send(reply);
                 }
                 if (refresh is null) continue;
-                await refresh.WaitAsync(ct).ConfigureAwait(false);
-                lock (gate) session.Send(Handle(session, request, out _, allowRefresh: false)!);
+                var sample = await refresh.WaitAsync(ct).ConfigureAwait(false);
+                lock (gate) session.Send(Handle(session, request, out _, sample)!);
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
@@ -256,8 +248,18 @@ internal sealed class ServiceHost : IDisposable
                 await foreach (var packet in session.Messages.Reader.ReadAllAsync(ct).ConfigureAwait(false))
                 {
                     var text = JsonSerializer.Serialize(packet.Message, FantecJsonContext.Type<PipeMessage>());
-                    await writer.WriteLineAsync(text.AsMemory(), ct).ConfigureAwait(false);
-                    if (packet.Shutdown) Stop();
+                    if (!packet.Shutdown)
+                    {
+                        await writer.WriteLineAsync(text.AsMemory(), ct).ConfigureAwait(false);
+                        continue;
+                    }
+                    try
+                    {
+                        if (requestWindowsStop is not null) await requestWindowsStop().ConfigureAwait(false);
+                        await writer.WriteLineAsync(text.AsMemory(), ct).ConfigureAwait(false);
+                    }
+                    finally { Stop(); }
+                    return;
                 }
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
@@ -270,10 +272,10 @@ internal sealed class ServiceHost : IDisposable
         if (sessions.Count == 0) return;
         var push = new Packet(new PipeMessage(Event: name, Data: FantecJsonContext.Element(data)));
         foreach (var session in sessions)
-            if (session.Kind is not null && (session.Kind != ClientKind.Mcp || engine.Document.Settings.McpEnabled)) session.Send(push);
+            if (session.Kind is not null) session.Send(push);
     }
 
-    private Packet? Handle(Session session, PipeRequest request, out Task? refresh, bool allowRefresh = true)
+    private Packet? Handle(Session session, PipeRequest request, out Task<SnapshotRead>? refresh, SnapshotRead? sample = null)
     {
         refresh = null;
         try
@@ -286,19 +288,15 @@ internal sealed class ServiceHost : IDisposable
                 session.Kind = kind;
                 return Reply(request, true);
             }
-            Authorize(session.Kind.Value, request.Method);
-            if (allowRefresh && request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh)
+            if (sample is null && (request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh ||
+                request.Method == "getTelemetry" && engine.NeedsTelemetry))
             {
+                telemetryRequested |= request.Method == "getTelemetry";
                 refresh = (snapshotRefresh ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
                 return null;
             }
-            var result = Dispatch(session, request.Method, args);
+            var result = Dispatch(session, request.Method, args, sample);
             return new Packet(new PipeMessage(request.Id, result), request.Method == "shutdown");
-        }
-        catch (HardwareHostException ex)
-        {
-            externalFailure.TrySetResult(ex);
-            return Error(request, ErrorCode.Internal, ex.Message);
         }
         catch (FanControlException ex)
         {
@@ -318,32 +316,14 @@ internal sealed class ServiceHost : IDisposable
         }
     }
 
-    private void Authorize(ClientKind kind, string method)
-    {
-        if (kind != ClientKind.Mcp) return;
-        if (!engine.Document.Settings.McpEnabled)
-            throw new FantecException(ErrorCode.McpDisabled, "MCP is disabled in Fantec Settings.");
-        switch (method)
-        {
-            case "getDocument" or "getSnapshot" or "getHistory" or "getEvents" or "evaluateCurve"
-                or "getBiosTargets" or "planBiosExport":
-                return;
-            case "updateSettings" or "shutdown" or "exportFile" or "importFile" or "importFanControl":
-                throw new FantecException(ErrorCode.Unsupported, "This operation is unavailable over MCP.");
-            default:
-                if (!engine.Document.Settings.McpAllowWrites)
-                    throw new FantecException(ErrorCode.WritesDisabled, "MCP writes are disabled in Fantec Settings.");
-                break;
-        }
-    }
-
-    private JsonElement Dispatch(Session session, string method, PipeArguments a)
+    private JsonElement Dispatch(Session session, string method, PipeArguments a, SnapshotRead? sample)
     {
         var store = engine.Store;
         return method switch
         {
             "getDocument" => Element(engine.Document),
-            "getSnapshot" => Element(engine.Snapshot),
+            "getSnapshot" => Element(sample?.Snapshot ?? engine.Snapshot),
+            "getTelemetry" => Element(TelemetryResult(sample)),
             "getHistory" => Element(engine.GetHistory(Required(a.Ids, "ids"))),
             "getEvents" => Element(engine.Events(a.Max ?? 100)),
             "upsertFan" => Element(engine.UpsertFan(Required(a.Fan, "fan"))),
@@ -388,6 +368,12 @@ internal sealed class ServiceHost : IDisposable
             "shutdown" => Element(true),
             _ => throw new FantecException(ErrorCode.NotFound, $"Unknown method '{method}'.")
         };
+    }
+
+    private TelemetryFrame TelemetryResult(SnapshotRead? sample)
+    {
+        var snapshot = sample?.Snapshot ?? engine.Snapshot;
+        return (sample is null ? engine.Telemetry : sample.Telemetry) ?? new(snapshot.Sequence, snapshot.When, []);
     }
 
     private JsonElement ImportFanControl(Session session, PipeArguments arguments)
@@ -440,6 +426,7 @@ internal sealed class ServiceHost : IDisposable
     }
 
     private sealed record Packet(PipeMessage Message, bool Shutdown = false);
+    private sealed record SnapshotRead(Snapshot Snapshot, TelemetryFrame? Telemetry);
 
     private sealed class Session(NamedPipeServerStream pipe, CancellationToken ct)
     {

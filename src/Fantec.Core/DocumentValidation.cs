@@ -28,7 +28,6 @@ internal static class DocumentValidation
         _ = Unique(settings.SensorPreferences, x => x.Id, "sensor preference");
         _ = Unique(settings.ProfileRules, x => x.Id, "profile rule");
         Range(settings.PumpMinimumDuty, 0, 100);
-        Range(settings.CalibrationTemperatureLimit, 0, 150);
         Range(settings.StartupDelaySeconds, 0, 86400);
         Range(settings.StorageIntervalSeconds, 1, 3600);
         Range(settings.UpdateIntervalMilliseconds, 250, 5000);

@@ -5,7 +5,7 @@ namespace Fantec.Core;
 public sealed record SimulatedFanSpec(
     string Id, string Name, FanRole Role, string? SpeedSensorId,
     double StartDuty, double StopDuty, double MinRpm, double MaxRpm, double Exponent, double Inertia,
-    double OutputDelaySeconds = 0, double? OutputRampPercentPerSecond = null, double? PulseFromDuty = null)
+    double? PulseFromDuty = null)
 {
     public double SteadyRpm(double duty, bool rising) =>
         duty < (rising ? StartDuty : StopDuty) ? 0 : RunningRpm(duty);
@@ -23,12 +23,9 @@ public sealed class SimulatorBackend : IControlBackend
     {
         public SimulatedFanSpec Spec { get; } = spec;
         public double? Duty { get; set; }
-        public double? ActuatorTarget { get; set; }
         public double ActualDuty { get; set; }
-        public Queue<(double When, double Duty)>? Pending { get; } = spec.OutputDelaySeconds > 0 ? new() : null;
         public double Rpm { get; set; }
         public bool Spinning { get; set; }
-        public bool Stalled { get; set; }
         public double PulsePhase { get; set; }
         public double LastPulse { get; set; } = double.NegativeInfinity;
         public double PriorPulse { get; set; } = double.NegativeInfinity;
@@ -74,8 +71,8 @@ public sealed class SimulatorBackend : IControlBackend
         new("gpu2", "GPU Fan 2", FanRole.Gpu, "rpm.gpu2", 31, 22, 560, 2350, 1.12, .28),
         new("front1", "Front Intake 1", FanRole.Case, "rpm.front1", 25, 17, 330, 1450, .72, .25),
         new("front2", "Front Intake 2", FanRole.Case, "rpm.front2", 28, 19, 390, 1500, .80, .29),
-        new("rear", "Rear Exhaust", FanRole.Case, "rpm.rear", 32, 23, 430, 1650, 1.04, .25, 4.5, 5),
-        new("top", "Top Exhaust", FanRole.Case, "rpm.top", 33, 24, 450, 1700, .90, .31, 4.5, 5),
+        new("rear", "Rear Exhaust", FanRole.Case, "rpm.rear", 32, 23, 430, 1650, 1.04, .25),
+        new("top", "Top Exhaust", FanRole.Case, "rpm.top", 33, 24, 450, 1700, .90, .31),
         new("bottom", "Bottom Intake", FanRole.Case, "rpm.bottom", 23, 15, 320, 1350, .88, .26),
         new("aux1", "Aux Header 1", FanRole.Case, null, 0, 0, 0, 0, 1, .25),
         new("aux2", "Aux Header 2", FanRole.Case, null, 0, 0, 0, 0, 1, .25)
@@ -94,15 +91,9 @@ public sealed class SimulatorBackend : IControlBackend
         _clock = clock ?? TimeProvider.System;
         _tachNoise = new Random(seed);
         _fans = FanSpecifications.Select(spec => new FanState(configureFan?.Invoke(spec) ?? spec)).ToArray();
-        Fans = Array.AsReadOnly(_fans.Select(fan => fan.Spec).Select(spec =>
-            new BackendFan(spec.Id, spec.Name, spec.Role, spec.SpeedSensorId is null ? null : spec.MaxRpm,
-                spec.SpeedSensorId, spec.OutputDelaySeconds, spec.OutputRampPercentPerSecond)).ToArray());
+        Fans = Array.AsReadOnly(_fans.Select(fan => new BackendFan(fan.Spec.Id, fan.Spec.Name, fan.Spec.Role, fan.Spec.SpeedSensorId)).ToArray());
         foreach (var fan in _fans)
         {
-            if (!double.IsFinite(fan.Spec.OutputDelaySeconds) || fan.Spec.OutputDelaySeconds < 0 ||
-                fan.Spec.OutputRampPercentPerSecond is double slew && (!double.IsFinite(slew) || slew <= 0))
-                throw new ArgumentException("The simulator needs a nonnegative delay and a positive output ramp.", nameof(configureFan));
-
             var duty = fan.ActualDuty = FirmwareDuty(fan);
             fan.Spinning = fan.Spec.SpeedSensorId is not null && duty >= fan.Spec.StartDuty;
             fan.Rpm = fan.Spinning ? fan.Spec.RunningRpm(duty) : 0;
@@ -120,49 +111,28 @@ public sealed class SimulatorBackend : IControlBackend
 
     public bool Simulated => true;
     public IReadOnlyList<BackendFan> Fans { get; }
-    public long? TachometerSequence { get; private set; } = 0;
+    public long TachometerSequence { get; private set; }
     public double? GetDuty(string fanId) => FindFan(fanId).Duty;
     public double? GetActualDuty(string fanId) => FindFan(fanId).ActualDuty;
     public double GetEffectiveDuty(string fanId) => FindFan(fanId).ActualDuty;
 
     public void SetDuty(string fanId, double? duty)
     {
-        if (duty is double value && (!double.IsFinite(value) || value < 0 || value > 100))
-            throw new ArgumentOutOfRangeException(nameof(duty));
-        SetDuty(FindFan(fanId), duty);
+        var fan = FindFan(fanId);
+        fan.Duty = duty;
+        fan.ActualDuty = duty ?? FirmwareDuty(fan);
     }
 
     public void Restore()
     {
         foreach (var fan in _fans)
-            SetDuty(fan, null);
-    }
-
-    private void SetDuty(FanState fan, double? duty)
-    {
-        if (fan.Duty == duty)
-            return;
-        fan.Duty = duty;
-
-        if (duty is double requested && fan.Pending is { } pending)
-        {
-            pending.Enqueue((_seconds + fan.Spec.OutputDelaySeconds, requested));
-            return;
-        }
-
-        fan.Pending?.Clear();
-        fan.ActuatorTarget = duty;
-        if (fan.Spec.OutputRampPercentPerSecond is null)
-            fan.ActualDuty = duty ?? FirmwareDuty(fan);
+            SetDuty(fan.Spec.Id, null);
     }
 
     public void SetCpuSpike(bool active) => _cpuSpike = active;
-    public void SetFanStalled(string fanId, bool active) => FindFan(fanId).Stalled = active;
 
     public void SetSensorDropout(string sensorId, bool active)
     {
-        if (!TemperatureSensors.Any(s => s.Id == sensorId) && !_fans.Any(fan => fan.Spec.SpeedSensorId == sensorId))
-            throw new ArgumentException("Unknown simulated sensor.", nameof(sensorId));
         if (active)
             _dropouts.Add(sensorId);
         else
@@ -200,13 +170,10 @@ public sealed class SimulatorBackend : IControlBackend
 
     public void Advance(TimeSpan elapsed)
     {
-        if (elapsed < TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(elapsed));
-
         var target = _seconds + elapsed.TotalSeconds;
         while (_seconds < target)
         {
-            var nextTach = TachometerSequence!.Value + 1;
+            var nextTach = TachometerSequence + 1;
             var end = Math.Min(target, Math.Min(_seconds + .05, nextTach));
             var step = end - _seconds;
             _seconds = end;
@@ -275,8 +242,7 @@ public sealed class SimulatorBackend : IControlBackend
         };
     }
 
-    private FanState FindFan(string id) => _fans.FirstOrDefault(fan => fan.Spec.Id == id) ??
-        throw new ArgumentException($"Unknown simulated fan '{id}'.", nameof(id));
+    private FanState FindFan(string id) => _fans.First(fan => fan.Spec.Id == id);
 
     private double FirmwareDuty(FanState fan) => fan.Spec.Role switch
     {
@@ -290,42 +256,14 @@ public sealed class SimulatorBackend : IControlBackend
     {
         foreach (var fan in _fans)
         {
-            AdvanceDuty(fan, step);
-            var duty = fan.ActualDuty;
+            var duty = fan.ActualDuty = fan.Duty ?? FirmwareDuty(fan);
             var runs = fan.Spec.PulseFromDuty is { } from && duty >= from && duty < fan.Spec.StartDuty
                 ? _seconds % 2 < 1 : duty >= (fan.Spinning ? fan.Spec.StopDuty : fan.Spec.StartDuty);
-            fan.Spinning = !fan.Stalled && fan.Spec.SpeedSensorId is not null && runs;
+            fan.Spinning = fan.Spec.SpeedSensorId is not null && runs;
             var target = fan.Spinning ? fan.Spec.RunningRpm(duty) : 0;
             var priorRpm = fan.Rpm;
             fan.Rpm = Approach(fan.Rpm, target, fan.Spec.Inertia, step);
             AddTachPulses(fan, step, (priorRpm + fan.Rpm) / 2);
-        }
-    }
-
-    private void AdvanceDuty(FanState fan, double step)
-    {
-        var from = _seconds - step;
-        while (fan.Pending?.TryPeek(out var pending) == true && pending.When <= _seconds)
-        {
-            MoveDuty(fan, Math.Max(0, pending.When - from));
-            from = Math.Max(from, pending.When);
-            fan.ActuatorTarget = pending.Duty;
-            fan.Pending.Dequeue();
-        }
-
-        MoveDuty(fan, Math.Max(0, _seconds - from));
-    }
-
-    private void MoveDuty(FanState fan, double seconds)
-    {
-        var target = fan.ActuatorTarget ?? (fan.Duty is not null ? fan.ActualDuty : FirmwareDuty(fan));
-        if (fan.Spec.OutputRampPercentPerSecond is not double rate)
-            fan.ActualDuty = target;
-        else
-        {
-            var change = rate * seconds;
-            fan.ActualDuty = Math.Abs(target - fan.ActualDuty) <= change + 1e-10
-                ? target : fan.ActualDuty + Math.Clamp(target - fan.ActualDuty, -change, change);
         }
     }
 
@@ -362,6 +300,31 @@ public sealed class SimulatorBackend : IControlBackend
         }
     }
 
+    private double CpuLoad => _cpuSpike ? 1.95 : .24 + .10 * Math.Sin(_seconds / 39);
+    private double GpuLoad => .25 + .10 * Math.Sin(_seconds / 53 + .8);
+
+    public IReadOnlyList<SensorReading> ReadWithTelemetry(bool forSnapshot, out IReadOnlyList<TelemetryReading> telemetry)
+    {
+        var cpu = Math.Min(1, CpuLoad);
+        var gpu = GpuLoad;
+        var noise = Math.Sin(_seconds * 1.17);
+        var clock = 2900 + 2100 * cpu;
+        telemetry =
+        [
+            new("power.cpu.package", "CPU Package", "CPU", TelemetryKind.Power, Math.Round(11 + 53 * CpuLoad + .25 * noise, 2)),
+            new("clock.cpu.core1", "CPU Core #1", "CPU", TelemetryKind.Clock, Math.Round(clock + 7 * noise)),
+            new("clock.cpu.core2", "CPU Core #2", "CPU", TelemetryKind.Clock, Math.Round(clock - 17 - 7 * noise)),
+            new("clock.cpu.core1.effective", "CPU Core #1 (Effective)", "CPU", TelemetryKind.Clock, Math.Round(clock * (.15 + .8 * cpu) + 3 * noise)),
+            new("clock.cpu.core2.effective", "CPU Core #2 (Effective)", "CPU", TelemetryKind.Clock, Math.Round(clock * (.13 + .8 * cpu) - 3 * noise)),
+            new("load.cpu.total", "CPU Total", "CPU", TelemetryKind.Load, Math.Round(100 * cpu, 2)),
+            new("power.gpu.board", "GPU Board", "GPU", TelemetryKind.Power, Math.Round(15 + 135 * gpu + .35 * noise, 2)),
+            new("clock.gpu.core", "GPU Core", "GPU", TelemetryKind.Clock, Math.Round(550 + 2400 * gpu + 5 * noise)),
+            new("clock.gpu.memory", "GPU Memory", "GPU", TelemetryKind.Clock, Math.Round(875 + 1350 * gpu + 3 * noise)),
+            new("load.gpu.core", "GPU Core Load", "GPU", TelemetryKind.Load, Math.Round(100 * gpu, 2))
+        ];
+        return ReadSensors();
+    }
+
     private void AdvanceTemperatures(double step)
     {
         const double ambient = 24;
@@ -369,8 +332,8 @@ public sealed class SimulatorBackend : IControlBackend
         var pumpFlow = Flow(1);
         var gpuFlow = (Flow(2) + Flow(3)) / 2;
         var caseFlow = (Flow(4) + Flow(5) + Flow(6) + Flow(7) + Flow(8)) / 5;
-        var cpuLoad = _cpuSpike ? 1.95 : .24 + .10 * Math.Sin(_seconds / 39);
-        var gpuLoad = .25 + .10 * Math.Sin(_seconds / 53 + .8);
+        var cpuLoad = CpuLoad;
+        var gpuLoad = GpuLoad;
         var board = ambient + (8 + 5 * gpuLoad + 2 * cpuLoad) / (.8 + .85 * caseFlow);
         var coolant = ambient + (4 + 13 * cpuLoad) / (.8 + .65 * pumpFlow + .25 * cpuFlow);
         var cpu = _temperature[3] + (5 + 49 * cpuLoad) / (.82 + .60 * cpuFlow + .42 * pumpFlow);

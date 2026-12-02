@@ -5,10 +5,6 @@ namespace Fantec.Service;
 
 internal static class HardwarePollingPolicy
 {
-    public static string[] RetainControls(Document document) => document.Settings.StartupDelaySeconds != 0 ? [] :
-        document.Fans.Where(fan => fan.Enabled && (fan.ManualDuty.HasValue || !string.IsNullOrEmpty(fan.CurveId)))
-            .Select(fan => fan.Id).ToArray();
-
     public static HardwarePollSettings For(Document document, bool fullRate)
     {
         var settings = document.Settings;

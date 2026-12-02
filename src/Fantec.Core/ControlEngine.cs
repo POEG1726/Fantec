@@ -21,6 +21,7 @@ public sealed class ControlEngine
     private DateTimeOffset nextStorage;
     private DateTimeOffset lastControl;
     private DateTimeOffset nextSnapshot;
+    private DateTimeOffset lastHistory;
     private readonly DateTimeOffset started;
     private TimedDuty? boost;
     private BatchCalibration? calibration;
@@ -47,31 +48,29 @@ public sealed class ControlEngine
     public DocumentStore Store { get; }
     public Document Document => Store.Current;
     public Snapshot Snapshot { get; private set; } = new();
+    public TelemetryFrame? Telemetry { get; private set; }
     public IReadOnlyList<SensorReading> RawSensors => rawSensors;
     public bool Paused { get; private set; }
     public bool DiscoveringTachometers => discoveryWindows.Count != 0;
     public bool AssistedWorkRunning => calibration?.IsRunning == true || pairing?.IsRunning == true;
     public bool NeedsSnapshotRefresh => !suspended && !AssistedWorkRunning && backend.SnapshotReadNeeded;
+    public bool NeedsTelemetry => !suspended && (Telemetry is null || NeedsSnapshotRefresh);
     public event Action<Document>? DocumentChanged;
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<EventEntry>? EventLogged;
 
-    public void Tick(TimeSpan elapsed, bool refreshSnapshot = false)
+    public void Tick(TimeSpan elapsed, bool refreshSnapshot = false, bool includeTelemetry = false)
     {
         if (suspended) return;
         var now = clock.GetUtcNow();
         backend.Advance(elapsed);
         var snapshotDue = now.AddMilliseconds(20) >= nextSnapshot;
         IReadOnlyList<SensorReading>? readings = null;
+        IReadOnlyList<TelemetryReading>? telemetry = null;
         if (snapshotDue)
         {
-            ReadSensors(forSnapshot: refreshSnapshot);
+            telemetry = ReadSensors(forSnapshot: refreshSnapshot, includeTelemetry: includeTelemetry);
             readings = sensors.Evaluate(rawSensors, Document, now);
-            if (AssistedWorkRunning && EvaluateCritical(Document.Settings, readings.ToDictionary(x => x.Id)))
-            {
-                CancelCalibration();
-                CancelPairing();
-            }
         }
         var assisted = AssistedWorkRunning;
         if (calibration?.IsRunning == true)
@@ -115,18 +114,19 @@ public sealed class ControlEngine
 
         if (readings is null) return;
         if (!Paused && !assisted) ApplyProfileRule(now);
-        Publish(now, readings, assisted);
+        Publish(now, readings, assisted, telemetry);
     }
 
     public void RefreshSensors() => ReadSensors(force: false);
 
-    private void ReadSensors(bool force = false, bool forSnapshot = false)
+    private IReadOnlyList<TelemetryReading>? ReadSensors(bool force = false, bool forSnapshot = false, bool includeTelemetry = false)
     {
-        var readings = forSnapshot ? backend.ReadSnapshotSensors() : force ? backend.RefreshSensors() : backend.ReadSensors();
+        IReadOnlyList<TelemetryReading>? telemetry = null;
+        var readings = includeTelemetry ? backend.ReadWithTelemetry(forSnapshot, out telemetry)
+            : forSnapshot ? backend.ReadSnapshotSensors() : force ? backend.RefreshSensors() : backend.ReadSensors();
         var now = clock.GetUtcNow();
         var pairs = DiscoveryPairs(readings, now);
         Store.DiscoverFans(backend.Fans, pairs);
-        foreach (var warning in backend.DrainWarnings()) Log(EventLevel.Warning, warning);
         if (now >= nextStorage)
         {
             storage = Document.Settings.ExcludeUsbStorage
@@ -135,6 +135,7 @@ public sealed class ControlEngine
             nextStorage = now.AddSeconds(Document.Settings.StorageIntervalSeconds);
         }
         rawSensors = readings.Where(x => !IsStorage(x)).Concat(storage).ToArray();
+        return telemetry;
     }
 
     private Dictionary<string, string> DiscoveryPairs(IReadOnlyList<SensorReading> readings, DateTimeOffset now)
@@ -254,8 +255,7 @@ public sealed class ControlEngine
     {
         RequireAssistedReady();
         var selected = SelectFans(fanIds);
-        calibration = new BatchCalibration(backend, selected, Document.Settings, clock,
-            sensor => LogIgnoredTemperature("calibration", sensor), Document.Fans);
+        calibration = new BatchCalibration(backend, selected, Document.Settings, clock);
         Log(EventLevel.Info, "Fan calibration started.");
     }
 
@@ -269,13 +269,9 @@ public sealed class ControlEngine
     public void StartPairing(IReadOnlyList<string> fanIds)
     {
         RequireAssistedReady();
-        pairing = new AutoPairing(backend, SelectFans(fanIds), Document.Settings,
-            sensor => LogIgnoredTemperature("pairing", sensor), Document.Fans);
+        pairing = new AutoPairing(backend, SelectFans(fanIds), Document.Settings);
         Log(EventLevel.Info, "Automatic fan pairing started.");
     }
-
-    private void LogIgnoredTemperature(string operation, SensorReading sensor) =>
-        Log(EventLevel.Info, $"The {operation} temperature guard is ignoring '{sensor.Name}' ({sensor.Group}) for this run.", sensor.Id);
 
     public void CancelPairing()
     {
@@ -293,7 +289,6 @@ public sealed class ControlEngine
     {
         RequireIdle();
         if (Paused || suspended) throw new FantecException(ErrorCode.Busy, "Fan control is paused.");
-        if (critical.Count != 0) throw new FantecException(ErrorCode.Busy, "A critical temperature override is active.");
     }
 
     private Fan[] SelectFans(IReadOnlyList<string> ids)
@@ -390,7 +385,8 @@ public sealed class ControlEngine
         }
     }
 
-    private void Publish(DateTimeOffset now, IReadOnlyList<SensorReading> readings, bool assisted = false)
+    private void Publish(DateTimeOffset now, IReadOnlyList<SensorReading> readings, bool assisted = false,
+        IReadOnlyList<TelemetryReading>? telemetry = null)
     {
         var doc = Document;
         var read = readings.ToDictionary(x => x.Id);
@@ -435,7 +431,7 @@ public sealed class ControlEngine
                 Id = fan.Id, Rpm = rpm, Status = FanStatus.Firmware, Actual = actual,
                 InHiddenGroup = fan.Hidden || (doc.Settings.HideUnpaired && fan.SpeedSensorId is null)
             };
-            if (!installed.TryGetValue(fan.Id, out var control))
+            if (!installed.ContainsKey(fan.Id))
             {
                 fanReadings[fan.Id] = reading;
                 return reading;
@@ -450,12 +446,8 @@ public sealed class ControlEngine
             else if (firmware || (boost is null && overrideDuty is null &&
                 (!fan.Enabled || (!criticalNow && fan.ManualDuty is null && string.IsNullOrEmpty(fan.CurveId)))))
             {
-                if (duty is not null)
-                {
-                    if (!TrySetDuty(fan, null))
-                        reading = reading with { Duty = duty, Status = FanStatus.ControlFailed };
-                }
-                if (reading.Status == FanStatus.Firmware) fans.Remove(fan.Id);
+                if (duty is null || TrySetDuty(fan, null)) fans.Remove(fan.Id);
+                else reading = reading with { Duty = duty };
             }
             else
             {
@@ -482,42 +474,9 @@ public sealed class ControlEngine
                 var applied = direct ? target : Math.Clamp(target, Math.Max(0, previous - fan.StepDown * settle),
                     Math.Min(100, previous + fan.StepUp * settle));
                 applied = Math.Max(applied, pumpFloor);
-
-                if (rpm == 0 && applied > 0 && applied >= fan.StartDuty && !backend.ControlFailed(fan.Id))
-                {
-                    if (state.StoppedSince is null)
-                    {
-                        state.StoppedSince = now;
-                        state.StallWait = StallWait(control, actual, applied, fan.StartDuty);
-                    }
-                    if ((now - state.StoppedSince.Value).TotalSeconds >= state.StallWait && !direct)
-                    {
-                        applied = 100;
-                        target = 100;
-                        status = FanStatus.Stalled;
-                    }
-                    if ((now - state.StoppedSince.Value).TotalSeconds >= state.StallWait && !state.StallAlerted)
-                    {
-                        state.StallAlerted = true;
-                        Log(EventLevel.Error, $"Fan '{fan.DisplayName}' has stalled.", fan.Id);
-                    }
-                }
-                else
-                {
-                    state.StoppedSince = null;
-                    state.StallAlerted = false;
-                }
-
-                CheckDrift(fan, state, state.LastActual ?? previous, actual ?? applied, rpm, now);
-                state.LastActual = actual;
                 var accepted = duty == applied || TrySetDuty(fan, applied);
-                reading = reading with
-                {
-                    Duty = accepted ? applied : duty, Target = target,
-                    Status = accepted ? status : FanStatus.ControlFailed
-                };
+                reading = reading with { Duty = accepted ? applied : duty, Target = target, Status = status };
             }
-            if (backend.ControlFailed(fan.Id)) reading = reading with { Status = FanStatus.ControlFailed };
             visitedFans.Remove(fan.Id);
             fanReadings[fan.Id] = reading;
             return reading;
@@ -536,9 +495,16 @@ public sealed class ControlEngine
             Sensors = readings, Curves = doc.Curves.Select(curve => curveReadings[curve.Id]).ToArray(),
             Calibration = calibration?.Progress ?? new(), Pairing = pairing?.Progress ?? new()
         };
-        // History keeps one sample per second whatever the update interval.
-        if (history.Count == 0 || now - history.Last().When >= TimeSpan.FromMilliseconds(950)) history.Enqueue(Snapshot);
-        while (history.Count > 600) history.Dequeue();
+        if (telemetry is not null && doc.Settings.DisabledSources.Count != 0)
+            telemetry = telemetry.Where(reading => !doc.Settings.DisabledSources.Contains(reading.Group, StringComparer.OrdinalIgnoreCase)).ToArray();
+        Telemetry = telemetry is null ? null : new(Snapshot.Sequence, Snapshot.When, telemetry);
+        // History stays at one sample per second, whatever the update interval.
+        if (now - lastHistory >= TimeSpan.FromSeconds(0.95))
+        {
+            lastHistory = now;
+            history.Enqueue(Snapshot);
+            while (history.Count > 600) history.Dequeue();
+        }
         SnapshotReceived?.Invoke(Snapshot);
     }
 
@@ -557,17 +523,6 @@ public sealed class ControlEngine
             state.CommandFailed = true;
             return false;
         }
-    }
-
-    private static double StallWait(BackendFan control, double? actual, double command, double startDuty)
-    {
-        if (actual is not { } observed) return 5;
-        var threshold = startDuty > 0 ? startDuty : Math.Max(command, 1);
-        if (observed >= threshold) return 5;
-        var delay = control.OutputDelaySeconds.GetValueOrDefault();
-        var ramp = control.OutputRampPercentPerSecond is > 0 and var speed
-            ? Math.Max(0, Math.Min(threshold, command) - observed) / speed : 0;
-        return 5 + Math.Clamp(delay + ramp, 0, 30);
     }
 
     private double EffectiveDuty(string id) => backend.Fans.Any(fan => fan.Id == id) ? backend.GetEffectiveDuty(id) : double.NaN;
@@ -639,44 +594,10 @@ public sealed class ControlEngine
         return sorted[^1].Duty;
     }
 
-    private void CheckDrift(Fan fan, OperatingState state, double prior, double applied, double? rpm, DateTimeOffset now)
-    {
-        if (rpm is not > 0 || fan.Calibration is not { } calibration || Math.Abs(prior - applied) > 0.5)
-        {
-            state.DriftSince = null;
-            state.DriftAlerted = false;
-            return;
-        }
-        bool OutsideTolerance(IReadOnlyList<CalibrationPoint> points)
-        {
-            var expected = ControlMath.Graph(applied, points.Select(x => new CurvePoint(x.Duty, x.Rpm)).ToArray());
-            return double.IsFinite(expected) && Math.Abs(expected - rpm.Value) > Math.Max(100, expected * 0.2);
-        }
-
-        if (!OutsideTolerance(calibration.Rising) || !OutsideTolerance(calibration.Falling))
-        {
-            state.DriftSince = null;
-            state.DriftAlerted = false;
-            return;
-        }
-        state.DriftSince ??= now;
-        if (!state.DriftAlerted && (now - state.DriftSince.Value).TotalSeconds >= 10)
-        {
-            state.DriftAlerted = true;
-            Log(EventLevel.Warning, $"Fan '{fan.DisplayName}' differs from its calibrated speed.", fan.Id);
-        }
-    }
-
     private sealed class OperatingState
     {
         public DateTimeOffset? KickSince;
-        public double? LastActual;
-        public double StallWait;
         public bool CommandFailed;
-        public DateTimeOffset? StoppedSince;
-        public DateTimeOffset? DriftSince;
-        public bool StallAlerted;
-        public bool DriftAlerted;
     }
 
     private sealed record TimedDuty(double Duty, DateTimeOffset Until);

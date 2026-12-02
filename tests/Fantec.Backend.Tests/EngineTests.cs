@@ -154,7 +154,7 @@ public sealed class EngineTests
     }
 
     [Fact]
-    public void ConvertsRpmThroughCalibrationAndAlertsOnceForAStall()
+    public void ConvertsRpmThroughCalibration()
     {
         using var f = new Fixture();
         var table = new CalibrationPoint[] { new(30, 500), new(50, 900), new(100, 1600) };
@@ -170,11 +170,7 @@ public sealed class EngineTests
         });
         f.Step();
         Assert.Equal(50, f.Rear().Duty);
-        f.Backend.SetFanStalled("rear", true);
-        f.Step(9);
-        Assert.Equal(FanStatus.Stalled, f.Rear().Status);
-        Assert.Equal(100, f.Rear().Duty);
-        Assert.Single(f.Engine.Events(100), x => x.Level == EventLevel.Error && x.TargetId == "rear");
+        Assert.Equal(FanStatus.Following, f.Rear().Status);
     }
 
     [Fact]
@@ -263,27 +259,6 @@ public sealed class EngineTests
     }
 
     [Fact]
-    public void DriftUsesBothCalibrationDirectionsInTheHysteresisBand()
-    {
-        using var f = new Fixture(demo: true);
-        f.Step(25);
-        var top = f.Engine.Snapshot.Fans.Single(fan => fan.Id == "top");
-        Assert.Equal(31, top.Duty);
-        Assert.True(top.Rpm > 0);
-        Assert.DoesNotContain(f.Engine.Events(100), e => e.TargetId == "top" && e.Message.Contains("calibrated speed"));
-
-        f.Engine.Store.Edit(doc => doc with
-        {
-            Fans = doc.Fans.Select(fan => fan.Id == "top" ? fan with
-            {
-                Calibration = fan.Calibration! with { Rising = [new(31, 1500)], Falling = [new(31, 1700)] }
-            } : fan).ToArray()
-        });
-        f.Step(25);
-        Assert.Single(f.Engine.Events(100), e => e.TargetId == "top" && e.Message.Contains("calibrated speed"));
-    }
-
-    [Fact]
     public void DiscoveryKeepsMissingControlsAndDoesNotChangeDraftOrHistoryState()
     {
         using var f = new Fixture();
@@ -318,22 +293,6 @@ public sealed class EngineTests
         engine.LoadSlot(0);
         Assert.False(engine.Document.HasUnsavedChanges);
         Assert.Contains(f.Reopen().Current.Fans, fan => fan.Id == "new.refresh");
-    }
-
-    [Fact]
-    public void AssistedTemperatureExclusionsReachTheEventLog()
-    {
-        using var f = new Fixture(demo: true);
-        var backend = new InventorySimulator(f.Backend);
-        var engine = new ControlEngine(backend, f.Directory, f.Backend.CreateDocument(), f.Clock);
-        engine.StartCalibration(["top"]);
-        engine.CancelCalibration();
-        engine.StartPairing(["top"]);
-        engine.CancelPairing();
-        var ignored = engine.Events(100).Where(e => e.TargetId == "temp.floating").ToArray();
-        Assert.Equal(2, ignored.Length);
-        Assert.Contains(ignored, e => e.Message.Contains("calibration"));
-        Assert.Contains(ignored, e => e.Message.Contains("pairing"));
     }
 
     [Fact]
@@ -483,11 +442,7 @@ public sealed class EngineTests
         public bool Simulated => true;
         public IReadOnlyList<BackendFan> Detected { get; set; } = backend.Fans;
         public IReadOnlyList<BackendFan> Fans => Detected;
-        public IReadOnlyList<SensorReading> ReadSensors() =>
-        [
-            .. backend.ReadSensors(),
-            new() { Id = "temp.floating", Name = "Floating input", Group = "Motherboard", Value = 127 }
-        ];
+        public IReadOnlyList<SensorReading> ReadSensors() => backend.ReadSensors();
         public double? GetDuty(string fanId) => backend.Fans.Any(fan => fan.Id == fanId) ? backend.GetDuty(fanId) : null;
         public double GetEffectiveDuty(string fanId) => backend.GetEffectiveDuty(fanId);
         public void SetDuty(string fanId, double? duty) => backend.SetDuty(fanId, duty);

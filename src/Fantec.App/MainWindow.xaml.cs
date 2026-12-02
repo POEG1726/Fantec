@@ -1,6 +1,7 @@
 using Fantec.App.Services;
 using Fantec.App.ViewModels;
 using Fantec.App.Views;
+using Fantec.Client;
 using Fantec.Contracts;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
@@ -72,10 +73,22 @@ public sealed partial class MainWindow : Window
             bar.Visibility = bar.IsOpen ? Visibility.Visible : Visibility.Collapsed;
             bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, _) => ((InfoBar)s).Visibility = ((InfoBar)s).IsOpen ? Visibility.Visible : Visibility.Collapsed);
         }
-        Root.Loaded += async (_, _) => await _session.StartAsync();
+        Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);
+    }
+
+    private async Task StartServiceAsync()
+    {
+        if (!ClientFactory.UsesInstalledService) return;
+        ConnectionBar.Message = await Task.Run(LocalService.TryStart) switch
+        {
+            ServiceStartResult.NotInstalled => "The Fantec service is not installed. Run the Fantec setup again.",
+            ServiceStartResult.Denied => "Windows did not allow Fantec to start its service. Run the Fantec setup again.",
+            ServiceStartResult.Failed => "The Fantec service could not start. Restart the PC or run the Fantec setup again.",
+            _ => "Waiting for the Fantec service.",
+        };
     }
 
     private double Scale()
@@ -110,7 +123,7 @@ public sealed partial class MainWindow : Window
         {
             _trayChecked = true;
             var tray = Path.Combine(AppContext.BaseDirectory, "Fantec.Tray.exe");
-            if (d.Settings.StartWithWindows && File.Exists(tray)) System.Diagnostics.Process.Start(tray)?.Dispose();      // it exits by itself when one already runs
+            if (File.Exists(tray)) System.Diagnostics.Process.Start(tray)?.Dispose();      // it exits by itself when one already runs
         }
         if (!d.Settings.SetupCompleted && !_setupShown && _session.Connected)
         {
@@ -154,7 +167,8 @@ public sealed partial class MainWindow : Window
 
     private void ShowPanel(bool show, string? curveId = null)
     {
-        PanelHost.Visibility = Scrim.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // The panel itself is collapsed too, so it skips its per-second and per-edit rebuilds while hidden.
+        PanelHost.Visibility = Scrim.Visibility = _sensors.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
         if (curveId is null) _sensors.Browse(); else _sensors.PickFor(curveId);
     }
@@ -169,7 +183,7 @@ public sealed partial class MainWindow : Window
         }
         var home = button == HomeButton;
         Home.Visibility = HomeActions.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
-        SettingsHost.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        SettingsHost.Visibility = _settings.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
         if (!home) _settings.Refresh();
         TitleBar.UpdateLayout();
         UpdateTitleBar();

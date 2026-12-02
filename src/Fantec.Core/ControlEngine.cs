@@ -467,7 +467,9 @@ public sealed class ControlEngine
                 var applied = direct ? target : Math.Clamp(target, Math.Max(0, previous - fan.StepDown * settle),
                     Math.Min(100, previous + fan.StepUp * settle));
                 applied = Math.Max(applied, pumpFloor);
-                var accepted = duty == applied || TrySetDuty(fan, applied);
+                // Resend when the read-back disagrees: a write at boot can be lost while a driver is still starting.
+                var holds = duty == applied && (actual is not { } read || Math.Abs(read - applied) <= 2);
+                var accepted = holds || TrySetDuty(fan, applied);
                 reading = reading with { Duty = accepted ? applied : duty, Target = target, Status = status };
             }
             visitedFans.Remove(fan.Id);

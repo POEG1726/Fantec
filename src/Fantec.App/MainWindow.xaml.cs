@@ -73,6 +73,9 @@ public sealed partial class MainWindow : Window
             bar.Visibility = bar.IsOpen ? Visibility.Visible : Visibility.Collapsed;
             bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, _) => ((InfoBar)s).Visibility = ((InfoBar)s).IsOpen ? Visibility.Visible : Visibility.Collapsed);
         }
+        // The panel's content fades with it, so it is not emptied before the panel has faded out.
+        foreach (var element in new UIElement[] { Home, SettingsHost, Scrim, PanelHost, _sensors, DraftBar, ErrorBar, ConnectionBar, EventBar })
+            Motion.Fade(element);
         Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
         Closed += async (_, _) => await client.DisposeAsync();

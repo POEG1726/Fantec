@@ -47,6 +47,25 @@ public sealed class ControlObservationTests
     }
 
     [Fact]
+    public void ResendsTheDutyWhenTheReadBackDisagrees()
+    {
+        using var f = new Fixture();
+        f.Backend.Actual = 30;
+        var engine = f.Open(configured: true);
+        f.Step(engine, 2);
+        var writes = f.Backend.Writes;
+        f.Step(engine, 2);
+        Assert.Equal(writes, f.Backend.Writes);     // read-back matches: nothing to send
+
+        f.Backend.Actual = 0;                       // the write was lost
+        f.Step(engine);
+        Assert.Equal(writes + 1, f.Backend.Writes);
+        f.Backend.Actual = 31;                      // within tolerance
+        f.Step(engine, 2);
+        Assert.Equal(writes + 1, f.Backend.Writes);
+    }
+
+    [Fact]
     public void AStoppedFanIsNotTreatedAsAFault()
     {
         using var f = new Fixture();
@@ -181,10 +200,12 @@ public sealed class ControlObservationTests
         public double? GetActualDuty(string fanId) => Actual;
         public double GetEffectiveDuty(string fanId) => 30;
         public double? GetDuty(string fanId) => duty;
+        public int Writes { get; private set; }
         public void SetDuty(string fanId, double? value)
         {
             if (Reject) throw new FanControlException("Fake bus busy.");
             duty = value;
+            Writes++;
         }
         public void Advance(TimeSpan elapsed) { }
         public void Restore() => duty = null;

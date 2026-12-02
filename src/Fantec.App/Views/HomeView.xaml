@@ -61,7 +61,7 @@
                                  Fill="{x:Bind look:Look.StateFill(State), Mode=OneWay}" Stroke="{x:Bind look:Look.StateDot(State), Mode=OneWay}" />
                         <TextBlock FontSize="13" VerticalAlignment="Center" Foreground="{x:Bind look:Look.StateText(State), Mode=OneWay}" Text="{x:Bind StateText, Mode=OneWay}" />
                     </StackPanel>
-                    <Grid Visibility="{x:Bind DetailsVisibility, Mode=OneWay}" ColumnSpacing="10" RowSpacing="6" Padding="0,10,0,0" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0">
+                    <Grid Visibility="{x:Bind DetailsVisibility, Mode=OneWay}" Loaded="OnFadeLoaded" ColumnSpacing="10" RowSpacing="6" Padding="0,10,0,0" BorderBrush="{ThemeResource FLine}" BorderThickness="0,1,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />

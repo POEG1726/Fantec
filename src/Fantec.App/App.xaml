@@ -59,6 +59,11 @@
                 <Setter Property="FocusVisualSecondaryThickness" Value="0" />
             </Style>
 
+            <!-- A long list scrolls inside the drop-down instead of running past the window. -->
+            <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+                <Setter Property="MaxDropDownHeight" Value="320" />
+            </Style>
+
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource FCard}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource FLine}" />

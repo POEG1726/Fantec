@@ -25,7 +25,10 @@ public sealed partial class HomeView : UserControl
         MainFans.ItemsSource = _mainFans;
         HiddenFans.ItemsSource = _hiddenFans;
         CurveList.ItemsSource = _curves;
+        Motion.Fade(HiddenFans);
     }
+
+    private void OnFadeLoaded(object sender, RoutedEventArgs e) => Motion.FadeLoaded(sender, e);
 
     /// <summary>Asks the window to open the sensor panel. The string is the curve that needs a source, or null to browse.</summary>
     public event Action<string?>? SensorsRequested;

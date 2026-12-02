@@ -54,7 +54,7 @@
                         <ProgressBar VerticalAlignment="Center" Maximum="100" Value="{x:Bind DutyValue, Mode=OneWay}" Foreground="{x:Bind look:Look.BarFill(State), Mode=OneWay}" Background="{ThemeResource FLine}"
                                      Visibility="{x:Bind BarVisibility, Mode=OneWay}" AutomationProperties.Name="Output" />
                         <Slider VerticalAlignment="Center" Margin="0,-8" Maximum="100" Value="{x:Bind ManualDuty, Mode=TwoWay}" Visibility="{x:Bind ManualVisibility, Mode=OneWay}"
-                                AutomationProperties.Name="Manual duty" PointerCaptureLost="OnManualReleased" KeyUp="OnManualKeyUp" />
+                                AutomationProperties.Name="Manual duty" PointerCaptureLost="OnManualReleased" KeyUp="OnManualKeyUp" Loaded="OnManualLoaded" Unloaded="OnManualUnloaded" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent" ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}">
                         <Ellipse Width="8" Height="8" VerticalAlignment="Center" StrokeThickness="1.5"

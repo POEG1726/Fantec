@@ -49,13 +49,13 @@ public sealed partial class FanRow(string id, Session session) : Observable
     public Visibility DetailsVisibility => Expanded ? Visibility.Visible : Visibility.Collapsed;
     public string ChevronGlyph => Expanded ? "" : "";
 
-    public double StepUpValue { get => _stepUp; set { if (Set(ref _stepUp, value)) Commit(value, f => f.StepUp, f => f with { StepUp = value }); } }
-    public double StepDownValue { get => _stepDown; set { if (Set(ref _stepDown, value)) Commit(value, f => f.StepDown, f => f with { StepDown = value }); } }
-    public double StartValue { get => _start; set { if (Set(ref _start, value)) Commit(value, f => f.StartDuty, f => f with { StartDuty = value }); } }
-    public double StopValue { get => _stop; set { if (Set(ref _stop, value)) Commit(value, f => f.StopDuty, f => f with { StopDuty = value }); } }
-    public double OffsetValue { get => _offset; set { if (Set(ref _offset, value)) Commit(value, f => f.Offset, f => f with { Offset = value }); } }
-    public double MinimumValue { get => _minimum; set { if (Set(ref _minimum, value)) Commit(value, f => f.MinDuty, f => f with { MinDuty = value }); } }
-    public double MaximumValue { get => _maximum; set { if (Set(ref _maximum, value)) Commit(value, f => f.MaxDuty, f => f with { MaxDuty = value }); } }
+    public double StepUpValue { get => _stepUp; set { if (Set(ref _stepUp, value)) Commit(value, f => f.StepUp, f => f with { StepUp = value }, v => _stepUp = v); } }
+    public double StepDownValue { get => _stepDown; set { if (Set(ref _stepDown, value)) Commit(value, f => f.StepDown, f => f with { StepDown = value }, v => _stepDown = v); } }
+    public double StartValue { get => _start; set { if (Set(ref _start, value)) Commit(value, f => f.StartDuty, f => f with { StartDuty = value }, v => _start = v); } }
+    public double StopValue { get => _stop; set { if (Set(ref _stop, value)) Commit(value, f => f.StopDuty, f => f with { StopDuty = value }, v => _stop = v); } }
+    public double OffsetValue { get => _offset; set { if (Set(ref _offset, value)) Commit(value, f => f.Offset, f => f with { Offset = value }, v => _offset = v); } }
+    public double MinimumValue { get => _minimum; set { if (Set(ref _minimum, value)) Commit(value, f => f.MinDuty, f => f with { MinDuty = value }, v => _minimum = v); } }
+    public double MaximumValue { get => _maximum; set { if (Set(ref _maximum, value)) Commit(value, f => f.MaxDuty, f => f with { MaxDuty = value }, v => _maximum = v); } }
 
     public bool ProportionalOffset
     {
@@ -69,9 +69,18 @@ public sealed partial class FanRow(string id, Session session) : Observable
     }
 
     // A reload sets the same value again, which is ignored, so loading never writes back.
-    private void Commit(double value, Func<Fan, double> current, Func<Fan, Fan> change)
+    private void Commit(double value, Func<Fan, double> current, Func<Fan, Fan> change, Action<double> field,
+        [System.Runtime.CompilerServices.CallerMemberName] string property = "")
     {
-        if (_loading || double.IsNaN(value) || session.Fan(Id) is not { } fan || current(fan) == value) return;
+        if (_loading || session.Fan(Id) is not { } fan) return;
+        if (double.IsNaN(value))
+        {
+            // A cleared box shows the fan's value again. Later, so the box does not ignore a change made inside its own event.
+            var saved = current(fan);
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => { field(saved); Raise(property); });
+            return;
+        }
+        if (current(fan) == value) return;
         _ = session.EditAsync(c => c.UpsertFanAsync(change(fan)));
     }
 
@@ -99,6 +108,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
     }
 
     public double ManualDuty { get => _manualDuty; set => Set(ref _manualDuty, value); }
+    public bool Dragging { get; set; }                 // the manual slider is held
 
     public void CommitManual()
     {
@@ -112,7 +122,7 @@ public sealed partial class FanRow(string id, Session session) : Observable
         Name = fan.DisplayName;
         Enabled = fan.Enabled;
         IsManual = fan.ManualDuty is not null;
-        if (fan.ManualDuty is { } manual) ManualDuty = manual;
+        if (fan.ManualDuty is { } manual && !Dragging) ManualDuty = manual;
         if (!_choices.SequenceEqual(choices)) Choices = choices;   // resetting a ComboBox's items on every edit is costly and closes an open list
         var wanted = fan.ManualDuty is not null ? ManualId : fan.CurveId;
         Choice = Choices.FirstOrDefault(c => c.Id == wanted) ?? Choices[0];

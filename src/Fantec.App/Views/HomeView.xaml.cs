@@ -120,9 +120,11 @@ public sealed partial class HomeView : UserControl
     // Taps on the card's buttons and combo box do their own thing; anywhere else opens the dialog.
     private async void OnCurveCardTapped(object sender, TappedRoutedEventArgs e)
     {
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
-            if (node is ButtonBase or ComboBox) return;
-        if (RowOf(sender) is { } row) await OpenCurveAsync(row.Id);
+        var node = e.OriginalSource as DependencyObject;
+        for (; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
+            if (node is ButtonBase or ComboBox or ComboBoxItem) return;
+        // A tap in a dropdown list comes from a popup whose tree never reaches the card: that is not a tap on the card.
+        if (node is not null && RowOf(sender) is { } row) await OpenCurveAsync(row.Id);
     }
 
     private async void OnEditCurve(object sender, RoutedEventArgs e)
@@ -192,7 +194,17 @@ public sealed partial class HomeView : UserControl
 
     private void OnComboLoaded(object sender, RoutedEventArgs e) => Look.HidePill(sender, e);
 
-    private void OnManualReleased(object sender, PointerRoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as FanRow)?.CommitManual();
+    private void OnManualReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not FanRow row) return;
+        row.Dragging = false;
+        row.CommitManual();
+    }
+
+    // The slider handles PointerPressed itself, so listen for handled events too. While held, reloads leave the thumb alone.
+    private static readonly PointerEventHandler ManualPressed = (sender, _) => { if ((sender as FrameworkElement)?.DataContext is FanRow row) row.Dragging = true; };
+    private void OnManualLoaded(object sender, RoutedEventArgs e) => ((UIElement)sender).AddHandler(PointerPressedEvent, ManualPressed, true);
+    private void OnManualUnloaded(object sender, RoutedEventArgs e) => ((UIElement)sender).RemoveHandler(PointerPressedEvent, ManualPressed);
     private void OnManualKeyUp(object sender, KeyRoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as FanRow)?.CommitManual();
 
     // Menu items are not in the card's tree, so the opening menu hands each item its fan through Tag.
@@ -223,7 +235,7 @@ public sealed partial class HomeView : UserControl
         box.PreviewKeyDown += (_, k) => { if (k.Key == Windows.System.VirtualKey.Enter) { entered = true; dialog.Hide(); } };   // Enter confirms
         box.Loaded += (_, _) => box.SelectAll();
         if ((await dialog.OpenAsync() == ContentDialogResult.Primary || entered) && box.Text.Trim().Length > 0
-            && _session.Fan(row.Id) is { } current)
+            && _session.Fan(row.Id) is { } current && box.Text.Trim() != current.DisplayName)   // an unchanged name adds no undo step
             await _session.EditAsync(c => c.UpsertFanAsync(current with { Name = box.Text.Trim() }));
     }
 

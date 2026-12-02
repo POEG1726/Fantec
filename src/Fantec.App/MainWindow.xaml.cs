@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly SensorPanel _sensors;
     private readonly SettingsView _settings;
     private bool _setupShown, _trayChecked;
+    private string? _slotKey;
 
     public MainWindow(IFantecClient client)
     {
@@ -26,6 +27,7 @@ public sealed partial class MainWindow : Window
         Theming.ApplyControlLook(Root.Resources);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
+        Theming.Apply(Root, AppWindow);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "fantec.ico"));
         var scale = Scale();
@@ -85,7 +87,6 @@ public sealed partial class MainWindow : Window
     private void OnDocument()
     {
         var d = _session.Document;
-        Theming.Apply(Root, AppWindow);
         var rows = new List<SlotRow>();
         if (d.LastUnsavedAt is { } unsaved)
             rows.Add(new SlotRow { Index = SlotRow.LastUnsavedIndex, Name = "Last unsaved", Status = Date(unsaved), HasData = true, Active = false });
@@ -98,7 +99,9 @@ public sealed partial class MainWindow : Window
                 Index = s.Index, Name = s.Name + (active && d.HasUnsavedChanges ? " •" : ""), Status = status, HasData = s.HasData, Active = active,
             });
         }
-        SlotList.ItemsSource = rows;
+        // Rebuild the profile list only when it changed, so an open profile menu is not rebuilt under the pointer.
+        var slotKey = string.Join("|", rows.Select(r => $"{r.Index}/{r.Name}/{r.Status}/{r.HasData}/{r.Active}"));
+        if (slotKey != _slotKey) { _slotKey = slotKey; SlotList.ItemsSource = rows; }
         ProfileText.Text = rows.FirstOrDefault(r => r.Active)?.Name ?? "No profile";
         AddSlotButton.Visibility = d.Slots.Count < 10 ? Visibility.Visible : Visibility.Collapsed;
         DraftBar.IsOpen = d.RestoredDraft;
@@ -245,7 +248,8 @@ public sealed partial class MainWindow : Window
     {
         if (Slot(sender) is not { } row) return;
         var box = new TextBox { Text = _session.Document.Slots.First(s => s.Index == row.Index).Name, Width = 320, MaxLength = 40 };
-        if (await Dialogs.Create(Root.XamlRoot, "Rename profile", box, "Rename", "Cancel").OpenAsync() == ContentDialogResult.Primary && box.Text.Trim().Length > 0)
+        if (await Dialogs.Create(Root.XamlRoot, "Rename profile", box, "Rename", "Cancel").OpenAsync() == ContentDialogResult.Primary && box.Text.Trim().Length > 0
+            && box.Text.Trim() != _session.Document.Slots.First(s => s.Index == row.Index).Name)
             await _session.EditAsync(c => c.RenameSlotAsync(row.Index, box.Text.Trim()));
     }
 

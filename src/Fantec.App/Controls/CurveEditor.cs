@@ -1,3 +1,4 @@
+using Fantec.App.Services;
 using Fantec.App.ViewModels;
 using Fantec.Contracts;
 using Microsoft.UI.Xaml;
@@ -83,11 +84,7 @@ public sealed partial class CurveEditor : UserControl
     private double Value(double y) => (1 - (y - Top) / PlotHeight) * _maxValue;
     private string ValueLabel(double v) => _curve?.Unit == CurveUnit.Rpm ? $"{v:0}" : $"{v:0} %";
 
-    private Brush Brush(string key)
-    {
-        var theme = ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
-        return (Brush)((ResourceDictionary)Application.Current.Resources.ThemeDictionaries[theme])[key];
-    }
+    private Brush Brush(string key) => Theming.Brush(this, key);
 
     private void ApplyBrushes()
     {

@@ -16,7 +16,7 @@ public sealed partial class CalibrationPanel : UserControl
     private readonly CheckBox _all = new() { Content = "Select all", FontSize = 13 };
     private readonly Button _start = new() { Content = "Start calibration", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
     private readonly Button _cancel = new() { Content = "Stop and restore", Visibility = Visibility.Collapsed };
-    private readonly Dictionary<string, (CheckBox Box, TextBlock State, ProgressBar Bar, HyperlinkButton NotPump)> _rows = [];
+    private readonly Dictionary<string, (CheckBox Box, TextBlock State, ProgressBar Bar, Button NotPump)> _rows = [];
 
     public CalibrationPanel(Session session)
     {
@@ -52,8 +52,10 @@ public sealed partial class CalibrationPanel : UserControl
         {
             if (!_rows.TryGetValue(fan.Id, out var row))
             {
-                row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 }, new HyperlinkButton { Content = "It is a fan", FontSize = 12, Padding = new(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Right,
-                    BorderBrush = Theming.Brush(null!, "FAccent"), BorderThickness = new(1), CornerRadius = new(4) });   // outlined so it is not missed
+                row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 }, new Button { Content = "It is a fan", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Padding = new(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Right,
+                    Foreground = Theming.Brush(null!, "FAccent"), Background = Theming.Brush(null!, "FWash"), CornerRadius = new(5),
+                    // A heavier bottom edge makes it read as a raised button (a ThemeShadow does not show inside the dialog).
+                    BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x02, 0x84, 0xC7)), BorderThickness = new(1, 1, 1, 3) });
                 var fanId = fan.Id;
                 row.NotPump.Click += async (_, _) =>
                 {

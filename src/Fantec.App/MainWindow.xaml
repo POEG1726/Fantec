@@ -104,10 +104,17 @@
                         </Flyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
-                <StackPanel x:Name="HomeActions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button x:Name="SetupButton" Style="{StaticResource TitleBarButton}" Content="Setup" Click="OnSetup" ToolTipService.ToolTip="Assisted setup" />
-                    <Button x:Name="PairButton" Style="{StaticResource TitleBarButton}" Content="Pair" Click="OnPair" />
-                    <Button x:Name="CalibrateButton" Style="{StaticResource TitleBarButton}" Content="Calibrate" Click="OnCalibrate" />
+                <StackPanel x:Name="HomeActions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Rectangle Width="1" Height="20" Margin="8,0,10,0" Fill="{ThemeResource FBarInk}" Opacity="0.25" VerticalAlignment="Center" />
+                    <Button x:Name="SetupButton" Style="{StaticResource TitleBarAction}" Click="OnSetup" ToolTipService.ToolTip="Assisted setup" AutomationProperties.Name="Setup">
+                        <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE9D5;" FontSize="15" /><TextBlock Text="Setup" /></StackPanel>
+                    </Button>
+                    <Button x:Name="PairButton" Style="{StaticResource TitleBarAction}" Click="OnPair" ToolTipService.ToolTip="Match fans with their speed sensors" AutomationProperties.Name="Pair">
+                        <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE71B;" FontSize="15" /><TextBlock Text="Pair" /></StackPanel>
+                    </Button>
+                    <Button x:Name="CalibrateButton" Style="{StaticResource TitleBarAction}" Click="OnCalibrate" ToolTipService.ToolTip="Measure start, stop and top speed" AutomationProperties.Name="Calibrate">
+                        <StackPanel Orientation="Horizontal" Spacing="7"><FontIcon Glyph="&#xE9E9;" FontSize="15" /><TextBlock Text="Calibrate" /></StackPanel>
+                    </Button>
                 </StackPanel>
             </StackPanel>
             <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="32" Padding="0" VerticalAlignment="Center"

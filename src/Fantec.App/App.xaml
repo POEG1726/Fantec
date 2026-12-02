@@ -76,6 +76,19 @@
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
+            <!-- Setup, Pair and Calibrate: icon and text on the gradient, apart from the white profile selector. -->
+            <Style x:Key="TitleBarAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource FBarInk}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="10,0,12,0" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
+                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
+                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
+                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+            </Style>
             <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />

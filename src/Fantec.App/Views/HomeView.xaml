@@ -144,11 +144,21 @@
             </StackPanel>
             <ItemsControl x:Name="MainFans" ItemTemplate="{StaticResource FanCardTemplate}" ItemsPanel="{StaticResource CardPanel}" />
             <TextBlock x:Name="NoFans" Style="{StaticResource SubText}" TextWrapping="Wrap" />
-            <Button x:Name="HiddenToggle" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Left" Height="32" Padding="8,0" Click="OnToggleHidden">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon x:Name="HiddenChevron" Glyph="&#xE76C;" FontSize="11" />
-                    <TextBlock x:Name="HiddenLabel" Style="{StaticResource BodyText}" />
-                </StackPanel>
+            <!-- A full-width strip, so the hidden group is not overlooked. -->
+            <Button x:Name="HiddenToggle" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1" CornerRadius="8"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="52" Padding="16,0" Click="OnToggleHidden">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xED1A;" FontSize="16" Foreground="{ThemeResource FAccent}" />
+                    <TextBlock x:Name="HiddenLabel" Grid.Column="1" Style="{StaticResource StrongText}" FontSize="14" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource SubText}" Text="No speed sensor or hidden by you. Pair them or open the group to set them up." />
+                    <FontIcon x:Name="HiddenChevron" Grid.Column="3" Glyph="&#xE76C;" FontSize="12" />
+                </Grid>
             </Button>
             <ItemsControl x:Name="HiddenFans" ItemTemplate="{StaticResource FanCardTemplate}" ItemsPanel="{StaticResource CardPanel}" Visibility="Collapsed" />
 

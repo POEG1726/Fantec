@@ -23,9 +23,9 @@ Run `fantec --help` for command arguments. Document objects use the same shape a
 | Transfer files | `export-file <path>`, `import-file <path>`, `import-fan-control <path>` |
 | Control the service | `set-paused <true or false>`, `boost <duty> <seconds>`, `override-fan <fanId> <duty> <seconds>`, `refresh-sensors`, `shutdown` |
 | Assist setup | `start-pairing <fanIds...>`, `cancel-pairing`, `start-calibration <fanIds...>`, `cancel-calibration` |
-| Plan a BIOS export | `get-bios-targets`, `plan-bios-export <targetId> <assignments.json> [base-image.bin]` |
+| Plan a BIOS export | `get-bios-targets`, `plan-bios-export <targetId> [assignments.json] [base-image.bin]` |
 
-Temperatures are in Celsius, duties are percentages and durations are in seconds. Pass zero seconds to clear a boost or a fan override. Use `get-snapshot` to monitor calibration and pairing after starting either operation. A BIOS plan accepts an optional raw `HwmSetupData` buffer and returns the patched copy as `patchedBase64` in JSON.
+Temperatures are in Celsius, duties are percentages and durations are in seconds. Pass zero seconds to clear a boost or a fan override. Use `get-snapshot` to monitor calibration and pairing after starting either operation. A BIOS plan accepts an optional raw `HwmSetupData` buffer and returns the patched copy as `patchedBase64` in JSON. Assignments are optional: without them the plan maps the board's fans to their headers and takes each source from the fan's curve. Arguments are positional, so a base image needs an assignments argument before it. MCP takes named arguments and can pass the base image alone.
 
 | Compatibility switch | Behavior |
 | --- | --- |

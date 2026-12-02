@@ -1,5 +1,7 @@
 # Home Card Reordering Implementation Plan
 
+> **Note:** Later commits superseded parts of this plan: the drop slot is taken from the lifted card's top against the other cards' rows (fd4472e, b183b1d), Escape is hooked at lift, and Home reloads with LoadDocument after a drop.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Drag fan and curve cards on Home into the user's own order, inside their own section, saved in the document as one undo step.

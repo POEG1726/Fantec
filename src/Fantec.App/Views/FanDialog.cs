@@ -102,6 +102,8 @@ public static class Dialogs
         {
             XamlRoot = root, Title = title, Content = content, CloseButtonText = close, DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = ElementTheme.Light,
+            CloseButtonStyle = (Style)Application.Current.Resources["FocusButton"],
+            PrimaryButtonStyle = (Style)Application.Current.Resources["FocusAccentButton"],
         };
         if (primary is not null) dialog.PrimaryButtonText = primary;
         dialog.Resources["ContentDialogMaxWidth"] = width + 80;

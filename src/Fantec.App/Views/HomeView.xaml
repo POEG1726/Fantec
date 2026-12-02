@@ -103,7 +103,6 @@
         <Grid Height="330" Margin="0,12,0,0" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="350" />
-                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Border Style="{StaticResource CardStyle}">
                 <Grid>
@@ -156,36 +155,6 @@
                 </Grid>
             </Border>
 
-            <TextBlock Grid.Column="1" x:Name="EditorHint" Canvas.ZIndex="1" Style="{StaticResource SubText}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Create or select a curve to edit it here." Visibility="Collapsed" />
-            <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="16,12">
-                <Grid x:Name="EditorArea" ColumnSpacing="20">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="250" />
-                    </Grid.ColumnDefinitions>
-                    <Grid RowSpacing="4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="32" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <TextBox x:Name="CurveName" MinWidth="120" MaxWidth="220" Height="32" HorizontalAlignment="Left" FontWeight="SemiBold" LostFocus="OnRenameCurve" KeyDown="OnCurveNameKey" AutomationProperties.Name="Curve name" />
-                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                            <TextBlock x:Name="CurveType" Style="{StaticResource SubText}" />
-                            <Button Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0" Click="OnDuplicateCurve" AutomationProperties.Name="Duplicate curve" ToolTipService.ToolTip="Duplicate">
-                                <FontIcon Glyph="&#xE8C8;" FontSize="14" />
-                            </Button>
-                            <Button Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0" Click="OnDeleteCurve" AutomationProperties.Name="Delete curve" ToolTipService.ToolTip="Delete">
-                                <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                            </Button>
-                        </StackPanel>
-                        <controls:CurveEditor x:Name="Editor" Grid.Row="1" />
-                        <StackPanel x:Name="NoPlot" Grid.Row="1" VerticalAlignment="Center" Spacing="8" />
-                    </Grid>
-                    <ScrollViewer Grid.Column="1">
-                        <StackPanel x:Name="Parameters" Spacing="6" Padding="0,0,12,0" />
-                    </ScrollViewer>
-                </Grid>
-            </Border>
         </Grid>
         </StackPanel>
     </ScrollViewer>

@@ -242,12 +242,13 @@ internal sealed class ServiceHost : IDisposable
                 }
                 if (refresh is null) continue;
                 var sample = await refresh.WaitAsync(ct).ConfigureAwait(false);
+                var resumed = Stopwatch.GetTimestamp();      // the wait for a fresh read is not queueing
                 lock (gate)
                 {
-                    var waited = Stopwatch.GetElapsedTime(arrived);
+                    var waited = Stopwatch.GetElapsedTime(resumed);
                     var reply = Handle(session, request, out _, sample)!;
                     session.Send(reply);
-                    Trace(session, request, reply, waited, Stopwatch.GetElapsedTime(arrived) - waited, sample);
+                    Trace(session, request, reply, waited, Stopwatch.GetElapsedTime(resumed) - waited, sample);
                 }
             }
         }

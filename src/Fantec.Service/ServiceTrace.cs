@@ -29,13 +29,17 @@ internal sealed class ServiceTrace(Action<string> send)
         var summary = TraceText.Arguments(args);
         send($"{kind} {method}{(summary.Length == 0 ? "" : " " + summary)} waited {waited.TotalMilliseconds:0} ms "
             + $"handled {handled.TotalMilliseconds:0} ms{(error is null ? "" : " " + error)}");
-        if (read || error is not null) return;
+        if (read || error is not null || method is "renameSlot" or "saveSlot" or "addSlot" or "clearSlot"
+            or "dismissDraftNotice" or "exportFile" or "resetMinMax" or "refreshSensors") return;
 
-        // A request that names a fan follows that fan; any other change follows the fans it turns out to move.
+        // A request that names a fan follows that fan; any other change follows the fans it turns out to move
+        // and leaves a window that is already open alone.
         var named = args?.Fan?.Id ?? args?.FanId;
         foreach (var fan in before.Fans)
-            if (named is null || fan.Id == named)
-                windows[fan.Id] = new(now, named is not null, fan.Status, fan.Target);
+        {
+            if (named is null) windows.TryAdd(fan.Id, new(now, false, fan.Status, fan.Target));
+            else if (fan.Id == named) windows[fan.Id] = new(now, true, fan.Status, fan.Target);
+        }
     }
 
     public void Snapshot(Snapshot snapshot)

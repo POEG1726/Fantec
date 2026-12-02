@@ -70,16 +70,21 @@ public sealed class VerboseLogTests
                 var verbose = (await ui.UpdateSettingsAsync(document.Settings with { VerboseLog = true }, ct)).Settings;
                 await Task.Delay(500, ct);
                 lines.Clear();
-                await ui.UpdateSettingsAsync(verbose with { TemperatureUnit = TemperatureUnit.Fahrenheit }, ct);
+                await ui.RenameSlotAsync(0, "Quiet", ct);
                 await Task.Delay(1500, ct);
-                Assert.Single(lines);          // the request itself; a change that moves no fan adds no fan lines
+                Assert.Single(lines);          // the request itself; a change that cannot move a fan adds no fan lines
 
-                await cli.OverrideFanAsync("cpu", 40, 30, ct);
-                while (!lines.Any(line => line.StartsWith("fan cpu Override", StringComparison.Ordinal) && line.Contains("target 40")))
+                await cli.OverrideFanAsync("cpu", 100, 30, ct);
+                while (!lines.Any(line => line.StartsWith("fan cpu Override", StringComparison.Ordinal) && line.Contains("target 100")))
+                    await Task.Delay(20, ct);
+                // An edit while the fan still ramps must not end its window: it reports until it settles or gives up.
+                Assert.DoesNotContain(lines, line => line.StartsWith("fan cpu ", StringComparison.Ordinal) && line.Contains("settled"));
+                await ui.UpdateSettingsAsync(verbose with { TemperatureUnit = TemperatureUnit.Fahrenheit }, ct);
+                while (!lines.Any(line => line.StartsWith("fan cpu ", StringComparison.Ordinal) && line.Contains("settled")))
                     await Task.Delay(50, ct);
-                Assert.Contains(lines, line => line.StartsWith("Cli overrideFan fan cpu duty 40", StringComparison.Ordinal));
+                Assert.Contains(lines, line => line.StartsWith("Cli overrideFan fan cpu duty 100", StringComparison.Ordinal));
                 Assert.Empty(cliLines);       // only window sessions receive trace lines
-                Assert.Contains(calls, line => Regex.IsMatch(line, @"^overrideFan fan cpu duty 40 for 30 s \d+ ms ok$"));
+                Assert.Contains(calls, line => Regex.IsMatch(line, @"^overrideFan fan cpu duty 100 for 30 s \d+ ms ok$"));
             }
             finally
             {

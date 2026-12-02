@@ -14,12 +14,16 @@ public sealed class TraceFile(string directory, long maxBytes = 1_048_576)
         var line = Encoding.UTF8.GetBytes($"{DateTimeOffset.UtcNow:yyyy-MM-ddTHH:mm:ss.fff}Z [{source}] {text}{Environment.NewLine}");
         lock (gate)
         {
+            var path = Path.Combine(Directory, "verbose.log");
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).Length + line.Length > maxBytes)
+                    File.Move(path, Path.Combine(Directory, "verbose.1.log"), overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // a viewer holds it; keep appending
             try
             {
                 System.IO.Directory.CreateDirectory(Directory);
-                var path = Path.Combine(Directory, "verbose.log");
-                if (File.Exists(path) && new FileInfo(path).Length + line.Length > maxBytes)
-                    File.Move(path, Path.Combine(Directory, "verbose.1.log"), overwrite: true);
                 using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 file.Write(line);
             }

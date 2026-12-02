@@ -215,6 +215,12 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public Task<Document> DeleteCurveAsync(string id, CancellationToken ct = default) =>
         CallAsync<Document>("deleteCurve", new() { Id = id }, ct);
 
+    public Task<Document> ReorderFansAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
+        CallAsync<Document>("reorderFans", new() { Ids = ids }, ct);
+
+    public Task<Document> ReorderCurvesAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
+        CallAsync<Document>("reorderCurves", new() { Ids = ids }, ct);
+
     public Task<Document> UpsertCustomSensorAsync(CustomSensor sensor, CancellationToken ct = default) =>
         CallAsync<Document>("upsertCustomSensor", new() { Sensor = sensor }, ct);
 

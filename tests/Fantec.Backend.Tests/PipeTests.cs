@@ -40,6 +40,11 @@ public sealed class PipeTests
                 Assert.Empty(liveFan.Name);
                 Assert.Equal(fan.SystemName, liveFan.SystemName);
                 Assert.Equal(fan.SystemName, liveFan.DisplayName);
+                var fanIds = editedName.Fans.OrderBy(f => f.Order).Select(f => f.Id).Reverse().ToArray();
+                var reordered = await client.ReorderFansAsync(fanIds, ct);
+                Assert.Equal(fanIds, reordered.Fans.OrderBy(f => f.Order).Select(f => f.Id));
+                var curveIds = reordered.Curves.Select(c => c.Id).Reverse().ToArray();
+                Assert.Equal(curveIds, (await client.ReorderCurvesAsync(curveIds, ct)).Curves.Select(c => c.Id));
                 Assert.True((await nextSnapshot.Task.WaitAsync(ct)).Simulated);
                 await client.SetWindowHiddenAsync(true, ct);       // a window kept in the background
                 await client.SetWindowHiddenAsync(false, ct);

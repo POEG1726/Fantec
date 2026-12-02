@@ -28,6 +28,8 @@ public interface IFantecClient : IAsyncDisposable
     Task<Document> UpsertFanAsync(Fan fan, CancellationToken ct = default);
     Task<Document> UpsertCurveAsync(Curve curve, CancellationToken ct = default);
     Task<Document> DeleteCurveAsync(string id, CancellationToken ct = default);
+    Task<Document> ReorderFansAsync(IReadOnlyList<string> ids, CancellationToken ct = default);
+    Task<Document> ReorderCurvesAsync(IReadOnlyList<string> ids, CancellationToken ct = default);
     Task<Document> UpsertCustomSensorAsync(CustomSensor sensor, CancellationToken ct = default);
     Task<Document> DeleteCustomSensorAsync(string id, CancellationToken ct = default);
     Task<Document> UpdateSettingsAsync(Settings settings, CancellationToken ct = default);

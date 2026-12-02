@@ -356,6 +356,8 @@ internal sealed class ServiceHost : IDisposable
             "upsertFan" => Element(engine.UpsertFan(Required(a.Fan, "fan"))),
             "upsertCurve" => Mutate(() => store.Edit(doc => doc with { Curves = Upsert(doc.Curves, Required(a.Curve, "curve"), x => x.Id) })),
             "deleteCurve" => Mutate(() => store.Edit(doc => doc with { Curves = Delete(doc.Curves, Required(a.Id, "id"), x => x.Id) })),
+            "reorderFans" => Element(engine.ReorderFans(Required(a.Ids, "ids"))),
+            "reorderCurves" => Element(engine.ReorderCurves(Required(a.Ids, "ids"))),
             "upsertCustomSensor" => Mutate(() => store.Edit(doc => doc with
             {
                 CustomSensors = Upsert(doc.CustomSensors, Required(a.Sensor, "sensor"), x => x.Id)

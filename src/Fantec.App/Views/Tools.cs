@@ -91,14 +91,15 @@ public static class BiosPanel
         var save = new Button { Content = "Save patched dump", FontSize = 13, IsEnabled = false };
 
         // The service maps the board's fans to their headers and takes each source from the fan's curve.
-        async Task MakePlanAsync()
+        async Task<bool> MakePlanAsync()
         {
-            if (!await session.RunAsync(async () => plan = await session.Client.PlanBiosExportAsync(target.Id, null, baseImage)) || plan is null) return;
+            if (!await session.RunAsync(async () => plan = await session.Client.PlanBiosExportAsync(target.Id, null, baseImage)) || plan is null) return false;
             rows.Children.Clear();
             rows.Children.Add(Columns(FormRow.Note("Header"), FormRow.Note("Fantec fan"), FormRow.Note("Source")));
             foreach (var header in target.Headers)
                 rows.Children.Add(Row(session, header, plan.Headers.FirstOrDefault(h => h.HeaderId == header.Id)));
             save.IsEnabled = plan.PatchedBase64 is not null;
+            return true;
         }
 
         stack.Children.Add(FormRow.Combo("Board and BIOS", targets.Select(t => ((string?)t.Id, t.DisplayName)).ToList(), target.Id,
@@ -116,8 +117,11 @@ public static class BiosPanel
         load.Click += async (_, _) =>
         {
             if (await FileActions.OpenBaseImageAsync() is not { } path) return;
-            if (await session.RunAsync(async () => { baseImage = System.Convert.ToBase64String(await File.ReadAllBytesAsync(path)); load.Content = Path.GetFileName(path); }))
-                await MakePlanAsync();
+            var previous = baseImage;
+            if (!await session.RunAsync(async () => baseImage = System.Convert.ToBase64String(await File.ReadAllBytesAsync(path)))) return;
+            // Keep the new dump only once it plans (a wrong size fails), so Save cannot patch the previous dump under the new name.
+            if (await MakePlanAsync()) load.Content = Path.GetFileName(path);
+            else baseImage = previous;
         };
         save.Click += async (_, _) => { if (plan?.PatchedBase64 is { } data) await FileActions.SaveBytesAsync("HwmSetupData-patched", System.Convert.FromBase64String(data)); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

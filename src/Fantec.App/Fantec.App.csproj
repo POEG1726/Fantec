@@ -31,10 +31,15 @@
 
   <!-- Settings > About shows which build is installed: the commit (with -dirty for uncommitted changes) and the build time. -->
   <Target Name="StampBuildId" BeforeTargets="GetAssemblyAttributes">
-    <Exec Command="git describe --always --dirty --abbrev=7" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+    <Exec Command="git describe --always --dirty --abbrev=7 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
           IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
       <Output TaskParameter="ConsoleOutput" PropertyName="FantecCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="FantecGitExit" />
     </Exec>
+    <!-- A copy without git history, or no git on the PATH, still builds and says so. -->
+    <PropertyGroup Condition="'$(FantecGitExit)' != '0'">
+      <FantecCommit>no-git</FantecCommit>
+    </PropertyGroup>
     <ItemGroup>
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>BuildId</_Parameter1>

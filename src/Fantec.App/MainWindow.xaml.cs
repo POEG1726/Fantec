@@ -17,7 +17,8 @@ namespace Fantec.App;
 public sealed partial class MainWindow : Window
 {
     private readonly Session _session;
-    private readonly SensorPanel _sensors;
+    private readonly SensorPanel _sensors;         // overlay: picks a curve's temperature source
+    private readonly SensorPanel _sensorPage;
     private readonly SettingsView _settings;
     private bool _setupShown, _trayChecked;
     private string? _slotKey;
@@ -41,10 +42,12 @@ public sealed partial class MainWindow : Window
 
         _session = new Session(client, DispatcherQueue);
         Home.Attach(_session);
-        Home.SensorsRequested += id => ShowPanel(true, id);
+        Home.SensorsRequested += id => { if (id is null) Select(SensorsButton); else ShowPanel(true, id); };
         _sensors = new SensorPanel(_session);
         _sensors.CloseRequested += () => ShowPanel(false);
         PanelHost.Child = _sensors;
+        _sensorPage = new SensorPanel(_session, page: true) { Visibility = Visibility.Collapsed };
+        SensorsHost.Child = _sensorPage;
         _settings = new SettingsView(_session);
         SettingsHost.Content = _settings;
 
@@ -74,7 +77,7 @@ public sealed partial class MainWindow : Window
             bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, _) => ((InfoBar)s).Visibility = ((InfoBar)s).IsOpen ? Visibility.Visible : Visibility.Collapsed);
         }
         // The panel's content fades with it, so it is not emptied before the panel has faded out.
-        foreach (var element in new UIElement[] { Home, SettingsHost, Scrim, PanelHost, _sensors, DraftBar, ErrorBar, ConnectionBar, EventBar })
+        foreach (var element in new UIElement[] { Home, SensorsHost, _sensorPage, SettingsHost, _settings, Scrim, PanelHost, _sensors, DraftBar, ErrorBar, ConnectionBar, EventBar })
             Motion.Fade(element);
         Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
@@ -184,10 +187,12 @@ public sealed partial class MainWindow : Window
             b.Background = b == button ? Theming.Brush(Root, "FWash") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             mark.Visibility = b == button ? Visibility.Visible : Visibility.Collapsed;
         }
-        var home = button == HomeButton;
-        Home.Visibility = HomeActions.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
-        SettingsHost.Visibility = _settings.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
-        if (!home) _settings.Refresh();
+        static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+        Home.Visibility = HomeActions.Visibility = Shown(button == HomeButton);
+        SensorsHost.Visibility = _sensorPage.Visibility = Shown(button == SensorsButton);
+        SettingsHost.Visibility = _settings.Visibility = Shown(button == SettingsButton);
+        if (button == SensorsButton) _sensorPage.Refresh();
+        if (button == SettingsButton) _settings.Refresh();
         TitleBar.UpdateLayout();
         UpdateTitleBar();
     }
@@ -225,7 +230,7 @@ public sealed partial class MainWindow : Window
 
     private void OnHome(object sender, RoutedEventArgs e) => Select(HomeButton);
     private void OnSettings(object sender, RoutedEventArgs e) => Select(SettingsButton);
-    private void OnSensors(object sender, RoutedEventArgs e) => ShowPanel(true);
+    private void OnSensors(object sender, RoutedEventArgs e) => Select(SensorsButton);
     private void OnEscapeKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
         e.Handled = PanelHost.Visibility == Visibility.Visible;
@@ -320,7 +325,8 @@ public sealed partial class MainWindow : Window
     private void OnSearchKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
         e.Handled = true;
-        ShowPanel(true);
+        Select(SensorsButton);
+        _sensorPage.FocusSearch();
     }
 
     private async void OnRefreshKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)

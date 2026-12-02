@@ -72,7 +72,7 @@ public sealed partial class HomeView : UserControl
             ? "No controllable fans found. Motherboard and CPU access needs the PawnIO driver from pawnio.eu. Install it and restart the PC."
             : "No paired fans yet. Use Pair in the title bar to match fans with their speed sensors, or open the hidden group below.";
         NoFans.Visibility = _mainFans.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        HiddenToggle.Visibility = _hiddenFans.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        HiddenGroup.Visibility = _hiddenFans.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         HiddenLabel.Text = $"Hidden fans  {_hiddenFans.Count}";
         FanCount.Text = _mainFans.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 

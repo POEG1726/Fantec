@@ -163,6 +163,7 @@
             </StackPanel>
 
             <views:HomeView x:Name="Home" Grid.Row="1" />
+            <Border x:Name="SensorsHost" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource CardStyle}" Width="760" HorizontalAlignment="Left" Margin="16,12,16,18" />
             <ContentControl x:Name="SettingsHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
 

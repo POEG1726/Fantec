@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Fantec.App.Views;
 
-/// <summary>Centred overlay: browse sensors, choose the source of a curve, create custom sensors.</summary>
+/// <summary>Browse sensors and create custom sensors (the Sensors page), or choose the source of a curve (the centred overlay).</summary>
 public sealed partial class SensorPanel : UserControl
 {
     private enum Mode { Browse, Pick, Edit }
@@ -39,14 +39,17 @@ public sealed partial class SensorPanel : UserControl
 
     public event Action? CloseRequested;
 
-    public SensorPanel(Session session)
+    public SensorPanel(Session session, bool page = false)
     {
         _session = session;
-        var close = new Button { Content = "Close", Style = (Style)Application.Current.Resources["SmallButton"], HorizontalAlignment = HorizontalAlignment.Right };
-        close.Click += (_, _) => CloseRequested?.Invoke();
         var header = new Grid();
         header.Children.Add(_title);
-        header.Children.Add(close);
+        if (!page)
+        {
+            var close = new Button { Content = "Close", Style = (Style)Application.Current.Resources["SmallButton"], HorizontalAlignment = HorizontalAlignment.Right };
+            close.Click += (_, _) => CloseRequested?.Invoke();
+            header.Children.Add(close);
+        }
 
         var tools = new Grid { ColumnSpacing = 8 };
         tools.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
@@ -73,9 +76,13 @@ public sealed partial class SensorPanel : UserControl
         _new.Click += (_, _) => StartEdit(null);
         session.DocumentChanged += () => Build(true);
         session.SnapshotChanged += () => Build(false);
+        if (page) Browse();
     }
 
     public void Browse() => Enter(Mode.Browse, null);
+    /// <summary>The page was shown again: keeps its mode and search, and catches up on what changed while hidden.</summary>
+    public void Refresh() => Build(true);
+    public void FocusSearch() => _search.Focus(FocusState.Programmatic);
     public void PickFor(string curveId) => Enter(Mode.Pick, curveId);
 
     private void Enter(Mode mode, string? curveId)

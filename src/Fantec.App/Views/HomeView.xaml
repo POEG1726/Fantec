@@ -144,8 +144,10 @@
             </StackPanel>
             <ItemsControl x:Name="MainFans" ItemTemplate="{StaticResource FanCardTemplate}" ItemsPanel="{StaticResource CardPanel}" />
             <TextBlock x:Name="NoFans" Style="{StaticResource SubText}" TextWrapping="Wrap" />
-            <!-- A full-width strip, so the hidden group is not overlooked. -->
-            <Button x:Name="HiddenToggle" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1" CornerRadius="8"
+            <!-- One outlined, tinted box holds the strip and the fans it opens, so they read as one group. -->
+            <Border x:Name="HiddenGroup" Background="{ThemeResource FGroup}" BorderBrush="{ThemeResource FGroupLine}" BorderThickness="1" CornerRadius="8">
+            <StackPanel>
+            <Button x:Name="HiddenToggle" Style="{StaticResource QuietButton}" CornerRadius="8"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="52" Padding="16,0" Click="OnToggleHidden">
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
@@ -160,7 +162,9 @@
                     <FontIcon x:Name="HiddenChevron" Grid.Column="3" Glyph="&#xE76C;" FontSize="12" />
                 </Grid>
             </Button>
-            <ItemsControl x:Name="HiddenFans" ItemTemplate="{StaticResource FanCardTemplate}" ItemsPanel="{StaticResource CardPanel}" Visibility="Collapsed" />
+            <ItemsControl x:Name="HiddenFans" Margin="12,0,12,12" ItemTemplate="{StaticResource FanCardTemplate}" ItemsPanel="{StaticResource CardPanel}" Visibility="Collapsed" />
+            </StackPanel>
+            </Border>
 
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
                 <TextBlock Style="{StaticResource SectionText}" Text="Curves" />

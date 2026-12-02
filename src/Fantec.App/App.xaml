@@ -21,6 +21,8 @@
                     <SolidColorBrush x:Key="FHot" Color="#C2410C" />
                     <SolidColorBrush x:Key="FAccent" Color="#0EA5E9" />
                     <SolidColorBrush x:Key="FWash" Color="#240EA5E9" />
+                    <SolidColorBrush x:Key="FGroup" Color="#E6F2FA" />
+                    <SolidColorBrush x:Key="FGroupLine" Color="#B7DCF2" />
                     <SolidColorBrush x:Key="FBarStart" Color="#A8B0BD" />
                     <SolidColorBrush x:Key="FBarEnd" Color="#DBBEF4" />
                     <SolidColorBrush x:Key="FBarInk" Color="#141414" />

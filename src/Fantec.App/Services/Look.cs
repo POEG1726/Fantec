@@ -33,7 +33,16 @@ public static class Look
         if (Find(combo, "Popup") is Popup popup) popup.ShouldConstrainToRootBounds = true;     // inside the window, where it can be placed
         combo.DropDownOpened -= PlaceDropDown;           // Loaded comes again after the card is moved
         combo.DropDownOpened += PlaceDropDown;
+        if (Find(combo, "ContentPresenter") is ContentPresenter presenter && Watched.TryAdd(presenter, presenter))
+            presenter.RegisterPropertyChangedCallback(ContentPresenter.ContentProperty, (_, _) =>
+            {
+                // WinUI empties the box at a different moment in a dialog than on a page, so put the value back whenever it does.
+                if (combo.IsDropDownOpen && presenter.Content is null or "")
+                    combo.DispatcherQueue.TryEnqueue(() => KeepValue(combo));
+            });
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContentPresenter, object> Watched = [];
 
     /// <summary>The title bar's height: drop-downs stay below it.</summary>
     public static double TopLimit { get; set; }

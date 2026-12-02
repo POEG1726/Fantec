@@ -41,6 +41,7 @@ public interface IFantecClient : IAsyncDisposable
     Task<Document> RestoreLastUnsavedAsync(CancellationToken ct = default); // swaps it with the current state if that is unsaved too
     Task<Document> DismissDraftNoticeAsync(CancellationToken ct = default);
 
+    Task<ProfileData> GetSavedProfileAsync(CancellationToken ct = default);   // what the active slot holds; unsaved changes are measured against it
     Task<Document> SaveSlotAsync(int index, CancellationToken ct = default);
     Task<Document> LoadSlotAsync(int index, CancellationToken ct = default);
     Task<Document> RenameSlotAsync(int index, string name, CancellationToken ct = default);

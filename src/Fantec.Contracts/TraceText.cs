@@ -6,7 +6,7 @@ namespace Fantec.Contracts;
 public static class TraceText
 {
     public static bool IsRead(string method) => method is "getDocument" or "getSnapshot" or "getHistory" or "getEvents"
-        or "evaluateCurve" or "getBiosTargets" or "planBiosExport";
+        or "evaluateCurve" or "getBiosTargets" or "planBiosExport" or "getSavedProfile";
 
     public static string Arguments(PipeArguments? args)
     {

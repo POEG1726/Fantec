@@ -248,6 +248,9 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public Task<Document> DismissDraftNoticeAsync(CancellationToken ct = default) =>
         CallAsync<Document>("dismissDraftNotice", null, ct);
 
+    public Task<ProfileData> GetSavedProfileAsync(CancellationToken ct = default) =>
+        CallAsync<ProfileData>("getSavedProfile", null, ct);
+
     public Task<Document> SaveSlotAsync(int index, CancellationToken ct = default) =>
         CallAsync<Document>("saveSlot", new() { Index = index }, ct);
 

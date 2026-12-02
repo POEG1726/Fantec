@@ -353,6 +353,7 @@ internal sealed class ServiceHost : IDisposable
             "getSnapshot" => Element(sample ?? engine.Snapshot),
             "getHistory" => Element(engine.GetHistory(Required(a.Ids, "ids"))),
             "getEvents" => Element(engine.Events(a.Max ?? 100)),
+            "getSavedProfile" => Element(store.SavedProfile),
             "upsertFan" => Element(engine.UpsertFan(Required(a.Fan, "fan"))),
             "upsertCurve" => Mutate(() => store.Edit(doc => doc with { Curves = Upsert(doc.Curves, Required(a.Curve, "curve"), x => x.Id) })),
             "deleteCurve" => Mutate(() => store.Edit(doc => doc with { Curves = Delete(doc.Curves, Required(a.Id, "id"), x => x.Id) })),

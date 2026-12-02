@@ -198,6 +198,8 @@ internal static class Commands
         Read("get-events", "getEvents", "Read recent event log entries.",
             [new("max", ParameterKind.Integer, "Maximum entries to return.", Optional: true)],
             (c, a, ct) => c.GetEventsAsync(a.Get("max", 100), ct)),
+        Read("get-saved-profile", "getSavedProfile", "Read the fans and curves of the active profile as saved, which unsaved changes are measured against.", [],
+            (c, _, ct) => c.GetSavedProfileAsync(ct)),
         Write("upsert-fan", "upsertFan", "Update a fan by replacing its document entry.",
             [new("fan", ParameterKind.JsonObject, "Complete fan object, including id and name.", Model: FantecJsonContext.Type<Fan>())],
             (c, a, ct) => c.UpsertFanAsync(a.Get<Fan>("fan"), ct)),

@@ -47,6 +47,7 @@ public sealed class DocumentStore
     }
 
     public Document Current => state.Current;
+    public ProfileData SavedProfile => state.Baseline;      // what HasUnsavedChanges compares against
     public bool ProfileRulesSuspended => state.ProfileRulesSuspended;
     internal IEnumerable<string> KnownControlIds => state.KnownControls ??
         state.Slots.Select(slot => slot.Profile).Append(state.LastUnsaved?.Profile).Append(state.Baseline)

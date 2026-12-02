@@ -197,6 +197,18 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public void SavedProfileIsWhatUnsavedChangesAreMeasuredAgainst()
+    {
+        using var f = new Fixture();
+        f.Engine.Store.SaveSlot(0);
+        f.EditFan(x => x with { Name = "Edited" });
+        Assert.True(f.Engine.Store.Current.HasUnsavedChanges);
+        Assert.NotEqual("Edited", f.Engine.Store.SavedProfile.Fans.Single(x => x.Id == "rear").Name);
+        f.Engine.Store.SaveSlot(0);
+        Assert.Equal("Edited", f.Engine.Store.SavedProfile.Fans.Single(x => x.Id == "rear").Name);
+    }
+
+    [Fact]
     public void RulesRespectPriorityOvernightAndManualSuspension()
     {
         using var f = new Fixture();

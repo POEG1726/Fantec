@@ -151,7 +151,7 @@ public sealed partial class SensorPanel : UserControl
         };
         AutomationProperties.SetName(action, ActionName(active) + " " + name.Text);
         action.Click += (_, _) => _ = ActAsync(sensor.Id);
-        var more = new Button { Style = (Style)Application.Current.Resources["SubtleButtonStyle"], Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new(0), Width = 32, Height = 30 };
+        var more = new Button { Style = (Style)Application.Current.Resources["QuietButton"], Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new(0), Width = 32, Height = 30 };
         AutomationProperties.SetName(more, "More for " + name.Text);
         more.Flyout = Menu(sensor.Id);
         Grid.SetColumn(value, 1);

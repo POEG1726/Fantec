@@ -13,7 +13,7 @@ public static class Look
     public static Thickness CardBorderWidth(bool alert) => new(alert ? 1.5 : 1);
     public static Brush StateDot(FanState state) => Get(state switch { FanState.Alert => "FHot", FanState.Firmware => "FSub", _ => "FAccent" });
     public static Brush StateFill(FanState state) => state == FanState.Manual ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : StateDot(state);
-    public static Brush StateText(FanState state) => Get(state == FanState.Alert ? "FHot" : "FInk");
+    public static Brush StateText(FanState state) => Get(state switch { FanState.Alert => "FHot", FanState.Firmware => "FSub", _ => "FInk" });
     public static Brush BarFill(FanState state) => Get(state == FanState.Firmware ? "FSub" : "FAccent");
 
     /// <summary>Loaded handler for combo boxes: hides the accent pill the template shows on keyboard focus (its colour cannot be overridden by key).</summary>

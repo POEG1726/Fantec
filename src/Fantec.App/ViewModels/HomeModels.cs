@@ -113,9 +113,9 @@ public sealed partial class FanRow(string id, Session session) : Observable
         Enabled = fan.Enabled;
         IsManual = fan.ManualDuty is not null;
         if (fan.ManualDuty is { } manual) ManualDuty = manual;
-        Choices = choices;
+        if (!_choices.SequenceEqual(choices)) Choices = choices;   // resetting a ComboBox's items on every edit is costly and closes an open list
         var wanted = fan.ManualDuty is not null ? ManualId : fan.CurveId;
-        Choice = choices.FirstOrDefault(c => c.Id == wanted) ?? choices[0];
+        Choice = Choices.FirstOrDefault(c => c.Id == wanted) ?? Choices[0];
         Raise(nameof(Choice));
         StepUpValue = fan.StepUp;
         StepDownValue = fan.StepDown;
@@ -204,7 +204,9 @@ public sealed partial class CurveRow(string id) : Observable
         }
         var shape = CurveShape.Of(curve);
         var max = curve.Unit == CurveUnit.Percent ? 100 : Math.Max(1, shape.Line.Count == 0 ? 1 : shape.Line.Max(p => p.Value));
-        Plot = new CurvePlot(shape, max);
+        // Redraw the mini graph only when its line changed: the lists inside CurveShape compare by reference.
+        if (Plot is not { } old || old.MaxValue != max || old.Shape.RangeMin != shape.RangeMin || old.Shape.RangeMax != shape.RangeMax || !old.Shape.Line.SequenceEqual(shape.Line))
+            Plot = new CurvePlot(shape, max);
     }
 
     public void Update(Session session, Curve curve, CurveReading? reading)

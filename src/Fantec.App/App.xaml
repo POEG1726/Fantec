@@ -46,6 +46,12 @@
                 <Setter Property="FocusVisualSecondaryThickness" Value="0" />
                 <Setter Property="FocusVisualMargin" Value="-2" />
             </Style>
+            <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
+                <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
+                <Setter Property="FocusVisualPrimaryThickness" Value="1" />
+                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+            </Style>
             <Style TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
                 <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FAccent}" />
                 <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
@@ -65,17 +71,6 @@
                 <Setter Property="Foreground" Value="{ThemeResource FInk}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
-            <Style x:Key="TitleBarButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="Background" Value="White" />
-                <Setter Property="Foreground" Value="{ThemeResource FBarButtonInk}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="Height" Value="30" />
-                <Setter Property="Padding" Value="12,0" />
-                <Setter Property="CornerRadius" Value="4" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-            </Style>
             <!-- Setup, Pair and Calibrate: icon and text on the gradient, apart from the white profile selector. -->
             <Style x:Key="TitleBarAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource FBarInk}" />
@@ -89,7 +84,7 @@
                 <Setter Property="FocusVisualPrimaryThickness" Value="1" />
                 <Setter Property="FocusVisualSecondaryThickness" Value="0" />
             </Style>
-            <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 <Setter Property="VerticalContentAlignment" Value="Stretch" />
@@ -124,7 +119,7 @@
                 <Setter Property="Padding" Value="12,4" />
                 <Setter Property="MinHeight" Value="30" />
             </Style>
-            <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="Height" Value="40" />
                 <Setter Property="Padding" Value="10,0" />

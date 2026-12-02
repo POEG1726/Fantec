@@ -22,7 +22,7 @@ public sealed class CurveDialog
     private ContentDialog _dialog = null!;
     private string _curveId;
     private Curve? _parametersFor;
-
+    private int _saving;                       // own saves in flight; the service may push them back before the reply
     private CurveDialog(Session session, string curveId, Action<string> pickSource)
     {
         _session = session;
@@ -75,6 +75,7 @@ public sealed class CurveDialog
         content.Children.Add(right);
 
         _dialog = Dialogs.Create(root, "Edit curve", content, null, "Close", 900);
+        _dialog.DefaultButton = ContentDialogButton.None;   // Enter commits a number box instead of closing the dialog
         _dialog.PreviewKeyDown += OnKey;
         Show();
         _session.DocumentChanged += OnDocument;
@@ -136,7 +137,7 @@ public sealed class CurveDialog
             var input = _session.Snapshot.Curves.FirstOrDefault(c => c.Id == curve.Id)?.Input;
             _editor.Show(curve, [], input, MaxValue(curve), t => _session.Temperature(t));
         }
-        if (!ReferenceEquals(_parametersFor, curve)) BuildParameters(curve);
+        if (_saving == 0 && !ReferenceEquals(_parametersFor, curve)) BuildParameters(curve);
     }
 
     private double MaxValue(Curve curve)
@@ -151,12 +152,17 @@ public sealed class CurveDialog
     {
         if (Selected is not { } curve) return;
         var next = change(curve);
-        _parametersFor = next;                 // keep focus in the edited box; the echo must not rebuild the panel
+        _parametersFor = next;                 // keep focus in the edited box; our own edit coming back must not rebuild the panel
+        _saving++;
         _ = _session.EditAsync(async c =>
         {
-            var document = await c.UpsertCurveAsync(next);
-            _parametersFor = document.Curves.FirstOrDefault(x => x.Id == next.Id);
-            return document;
+            try
+            {
+                var document = await c.UpsertCurveAsync(next);
+                _parametersFor = document.Curves.FirstOrDefault(x => x.Id == next.Id);
+                return document;
+            }
+            finally { _saving--; }
         });
     }
 

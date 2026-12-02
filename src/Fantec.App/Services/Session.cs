@@ -50,7 +50,7 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
 
     private void Apply(Document document)
     {
-        if (document.Revision < Document.Revision) return;
+        if (document.Revision <= Document.Revision) return;   // the service also pushes our own edit back; apply it once
         Document = document;
         DocumentChanged?.Invoke();
     }

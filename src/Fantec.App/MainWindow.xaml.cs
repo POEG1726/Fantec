@@ -71,6 +71,7 @@ public sealed partial class MainWindow : Window
             bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (s, _) => ((InfoBar)s).Visibility = ((InfoBar)s).IsOpen ? Visibility.Visible : Visibility.Collapsed);
         }
         Root.Loaded += async (_, _) => await _session.StartAsync();
+        Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);
     }

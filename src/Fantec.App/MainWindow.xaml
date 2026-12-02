@@ -90,7 +90,7 @@
                                                     <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="26" Height="32" Padding="0" Visibility="{x:Bind MenuVisibility}" AutomationProperties.Name="Profile options">
                                                         <FontIcon Glyph="&#xE712;" FontSize="13" />
                                                         <Button.Flyout>
-                                                            <MenuFlyout ShouldConstrainToRootBounds="True" AreOpenCloseAnimationsEnabled="False">
+                                                            <MenuFlyout Opened="OnMenuOpened" ShouldConstrainToRootBounds="True" AreOpenCloseAnimationsEnabled="False">
                                                                 <MenuFlyoutItem Text="Rename" Click="OnRenameSlot" />
                                                                 <MenuFlyoutItem Text="Clear" Click="OnClearSlot" />
                                                             </MenuFlyout>

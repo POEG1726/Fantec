@@ -25,11 +25,12 @@ public sealed partial class HomeView : UserControl
         MainFans.ItemsSource = _mainFans;
         HiddenFans.ItemsSource = _hiddenFans;
         CurveList.ItemsSource = _curves;
-        Motion.Expand(HiddenFans);
+        Motion.Fold(HiddenFans);
     }
 
     private void OnExpandLoaded(object sender, RoutedEventArgs e) => Motion.ExpandLoaded(sender, e);
     private void OnInputFocus(object sender, RoutedEventArgs e) => Look.HideClearButton(sender, e);
+    private void OnMenuOpened(object sender, object e) => Look.FadeMenu(sender, e);
 
     /// <summary>Asks the window to open the sensor panel. The string is the curve that needs a source, or null to browse.</summary>
     public event Action<string?>? SensorsRequested;
@@ -273,7 +274,7 @@ public sealed partial class HomeView : UserControl
     private void OnToggleHidden(object sender, RoutedEventArgs e)
     {
         _hiddenOpen = !_hiddenOpen;
-        HiddenFans.Visibility = _hiddenOpen ? Visibility.Visible : Visibility.Collapsed;
+        Motion.Unfold(HiddenFans, _hiddenOpen);
         HiddenChevron.Glyph = _hiddenOpen ? "" : "";
     }
 }

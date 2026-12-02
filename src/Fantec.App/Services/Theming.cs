@@ -51,8 +51,15 @@ public static class Theming
             "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "SliderTrackFill", "SliderTrackFillPointerOver", "SliderTrackFillPressed");
         Set(Colors.White, "ComboBoxBackground", "TextControlBackground", "ComboBoxDropDownBackground");   // drop-downs open in the window: solid, not acrylic
         Set(line, "ComboBoxDropDownBorderBrush");
-        Set(off, "ToggleSwitchStrokeOff", "ToggleSwitchStrokeOffPointerOver", "ToggleSwitchStrokeOffPressed",
-            "ToggleSwitchKnobFillOff", "ToggleSwitchKnobFillOffPointerOver", "ToggleSwitchKnobFillOffPressed");
+        // Toggle switches look the same under the pointer. The off frame, the off fill and the area behind are colour
+        // animations in the template: those keys take a Color, and a brush there leaves the frame invisible on hover.
+        Set(off, "ToggleSwitchStrokeOff", "ToggleSwitchKnobFillOff", "ToggleSwitchKnobFillOffPointerOver", "ToggleSwitchKnobFillOffPressed");
+        Set(sky, "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed",
+            "ToggleSwitchStrokeOn", "ToggleSwitchStrokeOnPointerOver", "ToggleSwitchStrokeOnPressed");
+        Set(Colors.White, "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed");
+        foreach (var key in new[] { "ToggleSwitchStrokeOffPointerOver", "ToggleSwitchStrokeOffPressed" }) resources[key] = off;
+        foreach (var key in new[] { "ToggleSwitchFillOffPointerOver", "ToggleSwitchFillOffPressed" }) resources[key] = Color.FromArgb(0x06, 0, 0, 0);
+        foreach (var key in new[] { "ToggleSwitchContainerBackgroundPointerOver", "ToggleSwitchContainerBackgroundPressed" }) resources[key] = Colors.Transparent;
         Set(sky, "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
             "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed");
         Set(Colors.Transparent, "ComboBoxBackgroundBorderBrushFocused");

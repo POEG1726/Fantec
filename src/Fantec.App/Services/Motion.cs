@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 
@@ -17,10 +18,11 @@ internal static class Motion
     public static bool Enabled { get; set; } = true;
     public static int Milliseconds { get; set; } = 250;       // showing; hiding a fade takes 60 % of it, an expansion 80 %
 
-    private sealed record Grow(double From, double To, double Full, Thickness Margin);
+    private sealed record Grow(double From, double To, double Full, Thickness Margin, bool Keep);
     private sealed record Run(double From, double To, long Started, double Duration, bool Collapse, Grow? Grow);
     private static readonly Dictionary<UIElement, Run> Running = [];
     private static readonly ConditionalWeakTable<UIElement, object> Tracked = [];
+    private static readonly ConditionalWeakTable<FrameworkElement, object> Folds = [];
     private static bool _ownChange;
 
     /// <summary>
@@ -34,7 +36,26 @@ internal static class Motion
     public static void Expand(FrameworkElement element)
     {
         var margin = element.Margin;
-        element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (sender, _) => Expanded((FrameworkElement)sender, margin));
+        element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (sender, _) =>
+        {
+            if (!_ownChange) Expanded((FrameworkElement)sender, margin, sender.GetValue(UIElement.VisibilityProperty) is Visibility.Visible, keep: false);
+        });
+    }
+
+    /// <summary>
+    /// Starts the element folded: it stays in the layout at no height instead of being collapsed, so its content is built
+    /// once and <see cref="Unfold"/> moves it from the first frame. Use it for a section with heavy content.
+    /// </summary>
+    public static void Fold(FrameworkElement element)
+    {
+        Folds.AddOrUpdate(element, element.Margin);
+        Rest(element, element.Margin);
+    }
+
+    /// <summary>Unfolds an element started with <see cref="Fold"/> to its height, or folds it away again.</summary>
+    public static void Unfold(FrameworkElement element, bool open)
+    {
+        if (Folds.TryGetValue(element, out var margin)) Expanded(element, (Thickness)margin, open, keep: true);
     }
 
     /// <summary>For elements inside templates: <c>Loaded="OnExpandLoaded"</c>.</summary>
@@ -48,6 +69,7 @@ internal static class Motion
     public static void FadeIn(UIElement element)
     {
         if (On) Start(element, 0, 1, Milliseconds, collapse: false);
+        else element.Opacity = 1;
     }
 
     private static bool On => Enabled && Milliseconds > 0;
@@ -73,39 +95,41 @@ internal static class Motion
         Start(element, hold ? 1 : running ? element.Opacity : 1, hold ? 1 : 0, Milliseconds * 0.6, collapse: true);
     }
 
-    private static void Expanded(FrameworkElement element, Thickness margin)
+    // keep: a folded element stays in the layout at no height (Fold) instead of being collapsed.
+    private static void Expanded(FrameworkElement element, Thickness margin, bool shown, bool keep)
     {
-        if (_ownChange) return;
         Running.TryGetValue(element, out var running);
-        var shown = element.Visibility == Visibility.Visible;
         if (!On)
         {
             Running.Remove(element);
-            Settle(element, margin);
+            if (shown || !keep) Settle(element, margin); else Rest(element, margin);
             return;
         }
         if (shown)
         {
+            if (element is Control control) control.IsEnabled = true;
             // The height it will have: measured without the fixed height, at the width its parent gives it.
+            var opacity = running is null ? 0 : element.Opacity;
+            var from = running?.Grow is { } g ? Height(g, running) : 0;
             element.Height = double.NaN;
             element.Margin = margin;
             var width = (element.Parent as FrameworkElement)?.ActualWidth is > 0 and var w ? w : double.PositiveInfinity;
             element.Measure(new Size(width, double.PositiveInfinity));
             var full = Math.Max(0, element.DesiredSize.Height - margin.Top - margin.Bottom);
-            var from = running?.Grow is { } g ? Height(g, running) : 0;
-            Start(element, running is null ? 0 : element.Opacity, 1, Milliseconds, collapse: false, new Grow(from, full, full, margin));
-            Apply(element, running is null ? 0 : element.Opacity, new Grow(from, full, full, margin), 0);
+            var grow = new Grow(from, full, full, margin, keep);
+            Start(element, opacity, 1, Milliseconds, collapse: false, grow);
+            Apply(element, opacity, grow, 0);
             return;
         }
         // Keep it on screen while it folds away, then collapse it for real.
-        Own(() => element.Visibility = Visibility.Visible);
+        if (!keep) Own(() => element.Visibility = Visibility.Visible);
         var height = running?.Grow is { } r ? Height(r, running) : element.ActualHeight;
         var whole = running?.Grow?.Full ?? element.ActualHeight;
-        Start(element, element.Opacity, 0, Milliseconds * 0.8, collapse: true, new Grow(height, 0, whole, margin));
+        Start(element, element.Opacity, 0, Milliseconds * 0.8, collapse: !keep, new Grow(height, 0, whole, margin, keep));
     }
 
     private static double Height(Grow grow, Run run) =>
-        grow.From + (grow.To - grow.From) * EaseInOut(Progress(run, Stopwatch.GetTimestamp()));
+        grow.From + (grow.To - grow.From) * EaseOut(Progress(run, Stopwatch.GetTimestamp()));
 
     private static void Start(UIElement element, double from, double to, double milliseconds, bool collapse, Grow? grow = null)
     {
@@ -117,8 +141,8 @@ internal static class Motion
     private static double Progress(Run run, long now) =>
         Math.Min(1, Stopwatch.GetElapsedTime(run.Started, now).TotalMilliseconds / run.Duration);
 
-    // Starts and ends gently, so neither the first nor the last frame jumps.
-    private static double EaseInOut(double t) => t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+    // Moves from the first frame and slows into place. A curve that also starts slowly looked like a delay after the click.
+    private static double EaseOut(double t) => Math.Sin(t * Math.PI / 2);
 
     private static void Frame(object? sender, object e)
     {
@@ -128,14 +152,15 @@ internal static class Motion
             var t = Progress(run, now);
             if (run.Grow is { } grow)
             {
-                var p = EaseInOut(t);
+                var p = EaseOut(t);
                 Apply((FrameworkElement)element, run.From + (run.To - run.From) * p, grow, p);
             }
             else element.Opacity = run.From + (run.To - run.From) * (1 - (1 - t) * (1 - t));   // ease-out
             if (t < 1) continue;
             Running.Remove(element);
             if (run.Collapse) Own(() => element.Visibility = Visibility.Collapsed);
-            if (run.Grow is { } done) Settle((FrameworkElement)element, done.Margin);
+            if (run.Grow is { Keep: true, To: 0 } folded) Rest((FrameworkElement)element, folded.Margin);
+            else if (run.Grow is { } done) Settle((FrameworkElement)element, done.Margin);
             else if (run.Collapse) element.Opacity = 1;
         }
         if (Running.Count == 0) CompositionTarget.Rendering -= Frame;
@@ -157,6 +182,13 @@ internal static class Motion
         element.Margin = margin;
         element.Clip = null;
         element.Opacity = 1;
+    }
+
+    // Folded: in the layout at no height, unseen, and its controls out of the tab order.
+    private static void Rest(FrameworkElement element, Thickness margin)
+    {
+        Apply(element, 0, new Grow(0, 0, 0, margin, Keep: true), 0);
+        if (element is Control control) control.IsEnabled = false;
     }
 
     private static void Own(Action change)

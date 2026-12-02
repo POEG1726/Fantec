@@ -47,8 +47,26 @@ public static class Look
         combo.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             PlaceDropDown(combo, popup, list);
-            list.Opacity = 1;
+            KeepValue(combo);
+            Motion.FadeIn(list);
         });
+    }
+
+    // WinUI empties the box while the list is open, because its selected row normally covers the box. The list now
+    // opens below, so the box keeps showing the value; WinUI puts it back itself when the list closes.
+    private static void KeepValue(ComboBox combo)
+    {
+        if (!combo.IsDropDownOpen || Find(combo, "ContentPresenter") is not ContentPresenter presenter) return;
+        var value = combo.SelectedItem is ComboBoxItem item ? item.Content : combo.SelectedItem;
+        if (value is not UIElement) presenter.Content = value;
+    }
+
+    /// <summary>Opened handler for menus: the menu fades in like the other popups.</summary>
+    public static void FadeMenu(object? sender, object e)
+    {
+        if (sender is not FlyoutBase { XamlRoot: { } root }) return;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
+            if (popup.Child is MenuFlyoutPresenter presenter) Motion.FadeIn(presenter);
     }
 
     private static void PlaceDropDown(ComboBox combo, Popup popup, FrameworkElement list)

@@ -236,7 +236,7 @@ public sealed partial class MainWindow : Window
             mark.Visibility = b == button ? Visibility.Visible : Visibility.Collapsed;
         }
         static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
-        Home.Visibility = HomeActions.Visibility = Shown(button == HomeButton);
+        Home.Visibility = Shown(button == HomeButton);
         SensorsHost.Visibility = _sensorPage.Visibility = Shown(button == SensorsButton);
         SettingsHost.Visibility = _settings.Visibility = Shown(button == SettingsButton);
         if (button == SensorsButton) _sensorPage.Refresh();
@@ -255,8 +255,7 @@ public sealed partial class MainWindow : Window
         Look.TopLimit = TitleBar.ActualHeight;
         var scale = TitleBar.XamlRoot?.RasterizationScale ?? Scale();
         CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
-        var left = HomeActions.Visibility == Visibility.Visible ? (FrameworkElement)CalibrateButton : ProfileButton;
-        var a = BoundsOf(left, TitleBar).Right / width;
+        var a = BoundsOf(CalibrateButton, TitleBar).Right / width;
         var b = BoundsOf(RefreshButton, TitleBar).Left / width;
         StopA.Offset = Math.Clamp(a, 0, 1);
         StopB.Offset = Math.Clamp(Math.Max(a, b), 0, 1);
@@ -264,7 +263,6 @@ public sealed partial class MainWindow : Window
         var rects = new List<RectInt32>();
         foreach (var element in new FrameworkElement[] { ProfileButton, HomeActions, RefreshButton })
         {
-            if (element.Visibility != Visibility.Visible) continue;
             var r = BoundsOf(element, Root);
             rects.Add(new RectInt32((int)(r.X * scale), (int)(r.Y * scale), (int)(r.Width * scale), (int)(r.Height * scale)));
         }
@@ -287,6 +285,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnScrimTapped(object sender, TappedRoutedEventArgs e) => ShowPanel(false);
+    private void OnMenuOpened(object sender, object e) => Look.FadeMenu(sender, e);
 
     private static SlotRow? Slot(object sender) => (sender as FrameworkElement)?.DataContext as SlotRow;
 

@@ -41,10 +41,13 @@ internal sealed class CurveShape
         var stack = new HashSet<string>(StringComparer.Ordinal);
         var completed = new Dictionary<string, CurveShape?>(StringComparer.Ordinal);
         var reasons = new List<string>();
+        var followed = false;       // a kept input reads the source
         var shape = fan.ManualDuty is double manual
             ? Constant(manual)
-            : Resolve(fan.CurveId ?? throw new ExportRefusal("The fan needs a curve or manual duty.")) ??
-              throw new ExportRefusal($"The curve does not map to the BIOS source '{source}': {string.Join("; ", reasons)}.");
+            : Resolve(fan.CurveId ?? throw new ExportRefusal("The fan needs a curve or manual duty."));
+        // Left with only fixed values after leaving sensors out, the BIOS would run a flat duty: refuse instead.
+        if (shape is null || (reasons.Count > 0 && !followed))
+            throw new ExportRefusal($"The curve does not map to the BIOS source '{source}': {string.Join("; ", reasons)}.");
         if (!double.IsFinite(fan.Offset) || !double.IsFinite(fan.MinDuty) || !double.IsFinite(fan.MaxDuty) ||
             fan.MinDuty < 0 || fan.MaxDuty > 100 || fan.MinDuty > fan.MaxDuty)
             throw new ExportRefusal("The fan has invalid offset or duty bounds.");
@@ -94,7 +97,10 @@ internal sealed class CurveShape
         {
             var mapped = BiosSource(sourceId, document, sensors);
             if (mapped == source)
+            {
+                followed = true;
                 return FromPoints(points);
+            }
             var name = SensorName(sourceId, document, sensors);
             var reason = mapped is null ? $"'{name}' has no BIOS temperature source" : $"'{name}' uses {mapped}, not {source}";
             reasons.Add(reason);

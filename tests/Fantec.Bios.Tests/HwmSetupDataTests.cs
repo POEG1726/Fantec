@@ -277,11 +277,9 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         var header = Plan(mix, source, flat, nested);
         Assert.Null(header.Refusal);
         Assert.Empty(LeftOut(header));
-        // The System curve is left out of both mixes, so only the flat floor remains.
+        // The System curve is left out of both mixes; only the flat floor would remain, so the fan is refused.
         header = Plan(mix, source with { SourceId = "temp.board.system" }, flat, nested);
-        Assert.Null(header.Refusal);
-        Assert.Equal("For 'Fan', 'CPU' is left out: 'temp.board.system' uses System, not CPU Core.", Assert.Single(LeftOut(header)));
-        Assert.All(header.Points, point => Assert.InRange(point.Value, 45, 49));
+        Assert.Contains("'temp.board.system' uses System, not CPU Core", header.Refusal);
         Assert.Contains("cycle", Plan(mix with { CurveIds = ["curve"] }).Refusal);
     }
 

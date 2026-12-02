@@ -171,30 +171,24 @@ public sealed partial class CardGrid : Panel
         Move(_dragged!, new Point(_pointer.X - _grab.X - origin.X, _pointer.Y - _grab.Y - origin.Y));
     }
 
-    // Columns never move, so the nearest one is taken. Rows move with the cards in them: the card enters another row once
-    // the pointer crosses that row's middle less half the card, which is the same point on the way back, so a resting
-    // pointer never flips between two slots. With equal heights this is the slot nearest the pointer.
+    // The slot is read from the rows of the other cards, which do not change while this card moves, so a resting pointer
+    // cannot flip it between two slots. It takes the nearest column and the row the pointer is in, with rows split halfway
+    // through the gap between them; with equal heights this is the slot nearest the pointer.
     private int Nearest(Point pointer)
     {
         if (_slots.Length == 0) return _to;
         var width = _slots[0].Width;
         var column = Math.Clamp((int)Math.Round((pointer.X - width / 2) / (width + Spacing)), 0, _columns - 1);
-        var half = (_dragged!.DesiredSize.Height + Spacing) / 2;
-        var rows = (_slots.Length + _columns - 1) / _columns;
-        var row = Math.Min(_to, _slots.Length - 1) / _columns;
-        var target = row;
-        for (var r = row + 1; r < rows && pointer.Y > Middle(r) - half; r++) target = r;
-        if (target == row)
-            for (var r = row - 1; r >= 0 && pointer.Y < Middle(r) + half; r--) target = r;
-        return Math.Min(target * _columns + column, _slots.Length - 1);
-    }
-
-    private double Middle(int row)
-    {
-        var start = row * _columns;
-        double height = 0;
-        for (var i = start; i < Math.Min(start + _columns, _slots.Length); i++) height = Math.Max(height, _slots[i].Height);
-        return _slots[start].Y + height / 2;
+        var others = Children.Where(card => card != _dragged).ToList();
+        var row = 0;
+        double top = 0;
+        for (var start = 0; start < others.Count; start += _columns, row++)
+        {
+            var height = others.Skip(start).Take(_columns).Max(card => card.DesiredSize.Height);
+            if (pointer.Y < top + height + Spacing / 2) break;
+            top += height + Spacing;
+        }
+        return Math.Min(row * _columns + column, others.Count);
     }
 
     private void Slide(UIElement card, Point from)

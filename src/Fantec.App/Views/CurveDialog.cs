@@ -59,14 +59,18 @@ public sealed class CurveDialog
         var left = new Grid { RowSpacing = 4 };
         left.RowDefinitions.Add(new() { Height = new(32) });
         left.RowDefinitions.Add(new() { Height = new(380) });
+        left.RowDefinitions.Add(new() { Height = new(36) });
         left.Children.Add(_name);
         left.Children.Add(actions);
         Grid.SetRow(_editor, 1);
         Grid.SetRow(_noPlot, 1);
+        Grid.SetRow(_editor.PointRow, 2);
+        _editor.PointRow.Margin = new Thickness(44, 4, 0, 0);      // under the plot, past its value labels
         left.Children.Add(_editor);
         left.Children.Add(_noPlot);
+        left.Children.Add(_editor.PointRow);
 
-        var right = new ScrollViewer { Content = _parameters, Height = 416, Background = Look.Clear };
+        var right = new ScrollViewer { Content = _parameters, Height = 456, Background = Look.Clear };
         var content = new Grid { ColumnSpacing = 20, Width = 900 };
         content.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new() { Width = new(260) });
@@ -128,7 +132,7 @@ public sealed class CurveDialog
         if (_name.FocusState == FocusState.Unfocused) _name.Text = curve.Name;
         _type.Text = CurveShape.TypeName(curve) + (curve.Unit == CurveUnit.Rpm ? ", RPM" : "");
         var plotted = curve is not (MixCurve or SyncCurve);
-        _editor.Visibility = plotted ? Visibility.Visible : Visibility.Collapsed;
+        _editor.Visibility = _editor.PointRow.Visibility = plotted ? Visibility.Visible : Visibility.Collapsed;
         _noPlot.Visibility = plotted ? Visibility.Collapsed : Visibility.Visible;
         if (plotted)
         {
@@ -226,7 +230,7 @@ public sealed class CurveDialog
                 Add(FormRow.Number("Range from °C", g.RangeMin, -20, 119, 1, v => Save(x => ((GraphCurve)x) with { RangeMin = v })));
                 Add(FormRow.Number("Range to °C", g.RangeMax, 1, 150, 1, v => Save(x => ((GraphCurve)x) with { RangeMax = v })));
                 AddDamping(g.Damping, f => Save(x => ((GraphCurve)x) with { Damping = f(((GraphCurve)x).Damping) }));
-                Add(FormRow.Note("Double-click adds a point. Right-click or Delete removes one."));
+                Add(FormRow.Note("Double-click adds a point, right-click removes one. Point at a point to type its exact values under the plot."));
                 break;
             case LinearCurve l:
                 Add(FormRow.Number("Min. temp. °C", l.MinTemperature, 0, 119, 1, v => Save(x => ((LinearCurve)x) with { MinTemperature = v })));

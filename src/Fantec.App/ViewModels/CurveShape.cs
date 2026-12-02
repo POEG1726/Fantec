@@ -44,9 +44,8 @@ public sealed record CurveShape(
         {
             case GraphCurve g:
                 var points = g.Points.ToList();
-                var low = index == 0 ? g.RangeMin : points[index - 1].Temperature;
-                var high = index == points.Count - 1 ? g.RangeMax : points[index + 1].Temperature;
-                points[index] = new(Math.Clamp(t, low, high), v);
+                var (low, high) = Limits(g, index);
+                points[index] = new(low <= high ? Math.Clamp(t, low, high) : points[index].Temperature, v);
                 return g with { Points = points };
             case LinearCurve l:
                 return index == 0
@@ -66,6 +65,14 @@ public sealed record CurveShape(
                 return curve;
         }
     }
+
+    /// <summary>
+    /// The temperatures a graph point may take: inside the range and at least a degree from its neighbours, so two
+    /// points never share a temperature.
+    /// </summary>
+    public static (double Low, double High) Limits(GraphCurve g, int index) => (
+        index == 0 ? g.RangeMin : Math.Ceiling(g.Points[index - 1].Temperature) + 1,
+        index == g.Points.Count - 1 ? g.RangeMax : Math.Floor(g.Points[index + 1].Temperature) - 1);
 
     public static string TypeName(Curve? curve) => curve switch
     {

@@ -2,6 +2,7 @@ using Fantec.App.Services;
 using Fantec.App.ViewModels;
 using Fantec.App.Views;
 using Fantec.Contracts;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -91,6 +92,7 @@ public sealed partial class MainWindow : Window
             });
         }
         SlotList.ItemsSource = rows;
+        ProfileText.Text = rows.FirstOrDefault(r => r.Active)?.Name ?? "No profile";
         AddSlotButton.Visibility = d.Slots.Count < 10 ? Visibility.Visible : Visibility.Collapsed;
         DraftBar.IsOpen = d.RestoredDraft;
         OnSnapshot();
@@ -150,13 +152,48 @@ public sealed partial class MainWindow : Window
     private void Select(Button button)
     {
         ShowPanel(false);
-        foreach (var b in new[] { HomeButton, SensorsButton, SettingsButton })
+        foreach (var (b, mark) in new[] { (HomeButton, HomeMark), (SensorsButton, SensorsMark), (SettingsButton, SettingsMark) })
+        {
             b.Background = b == button ? Theming.Brush(Root, "FWash") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            mark.Visibility = b == button ? Visibility.Visible : Visibility.Collapsed;
+        }
         var home = button == HomeButton;
         Home.Visibility = HomeActions.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
-        PageTitle.Text = home ? "Home" : "Settings";
         if (!home) _settings.Refresh();
+        TitleBar.UpdateLayout();
+        UpdateTitleBar();
+    }
+
+    private void OnTitleBarSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleBar();
+
+    /// <summary>Places the gradient between Calibrate and refresh, and lets the title bar buttons take clicks instead of dragging.</summary>
+    private void UpdateTitleBar()
+    {
+        var width = TitleBar.ActualWidth;
+        if (width <= 0) return;
+        var scale = TitleBar.XamlRoot?.RasterizationScale ?? Scale();
+        CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
+        var left = HomeActions.Visibility == Visibility.Visible ? (FrameworkElement)CalibrateButton : ProfileButton;
+        var a = BoundsOf(left, TitleBar).Right / width;
+        var b = BoundsOf(RefreshButton, TitleBar).Left / width;
+        StopA.Offset = Math.Clamp(a, 0, 1);
+        StopB.Offset = Math.Clamp(Math.Max(a, b), 0, 1);
+
+        var rects = new List<RectInt32>();
+        foreach (var element in new FrameworkElement[] { ProfileButton, HomeActions, RefreshButton })
+        {
+            if (element.Visibility != Visibility.Visible) continue;
+            var r = BoundsOf(element, Root);
+            rects.Add(new RectInt32((int)(r.X * scale), (int)(r.Y * scale), (int)(r.Width * scale), (int)(r.Height * scale)));
+        }
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, [.. rects]);
+    }
+
+    private static Windows.Foundation.Rect BoundsOf(FrameworkElement element, UIElement relativeTo)
+    {
+        var origin = element.TransformToVisual(relativeTo).TransformPoint(new Windows.Foundation.Point(0, 0));
+        return new Windows.Foundation.Rect(origin.X, origin.Y, element.ActualWidth, element.ActualHeight);
     }
 
     private void OnHome(object sender, RoutedEventArgs e) => Select(HomeButton);
@@ -174,7 +211,9 @@ public sealed partial class MainWindow : Window
 
     private async void OnLoadSlot(object sender, RoutedEventArgs e)
     {
-        if (Slot(sender) is { } row) await LoadSlotAsync(row.Index);
+        if (Slot(sender) is not { } row) return;
+        ProfileFlyout.Hide();
+        await LoadSlotAsync(row.Index);
     }
 
     private async Task LoadSlotAsync(int index)
@@ -257,6 +296,10 @@ public sealed partial class MainWindow : Window
     private async void OnRefreshKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
         e.Handled = true;
-        await _session.RunAsync(() => _session.Client.RefreshSensorsAsync());
+        await RefreshAsync();
     }
+
+    private async void OnRefresh(object sender, RoutedEventArgs e) => await RefreshAsync();
+
+    private Task RefreshAsync() => _session.RunAsync(() => _session.Client.RefreshSensorsAsync());
 }

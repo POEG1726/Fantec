@@ -14,104 +14,136 @@
             <KeyboardAccelerator Key="Escape" Invoked="OnEscapeKey" />
             <KeyboardAccelerator Key="F5" Invoked="OnRefreshKey" />
         </Grid.KeyboardAccelerators>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="196" />
+            <ColumnDefinition Width="84" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border Background="{ThemeResource FSide}" BorderBrush="{ThemeResource FLine}" BorderThickness="0,0,1,0">
-            <Grid Padding="10,0,10,12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="48" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="10" Padding="8,0" Background="Transparent">
-                    <Viewbox Width="22" Height="22" AutomationProperties.AccessibilityView="Raw">
-                        <Canvas Width="24" Height="24">
-                            <Path Fill="{ThemeResource FAccent}" Data="F1 M11.12,9.69 C7.16,8.26 6.06,3.64 8.92,1.66 C12.22,-0.54 17.94,0.56 19.70,3.86 C15.96,3.64 12.88,5.84 12.99,9.69 Z M14.44,12.39 C17.66,9.68 22.21,11.04 22.49,14.50 C22.75,18.46 18.94,22.86 15.20,22.74 C17.26,19.61 16.89,15.84 13.51,14.01 Z M10.44,13.92 C11.18,18.06 7.73,21.32 4.59,19.84 C1.03,18.08 -0.88,12.58 1.10,9.40 C2.78,12.75 6.23,14.32 9.50,12.30 Z" />
-                            <Ellipse Canvas.Left="9.00" Canvas.Top="9.00" Width="6.00" Height="6.00" Fill="{ThemeResource FSide}" />
-                            <Ellipse Canvas.Left="9.90" Canvas.Top="9.90" Width="4.20" Height="4.20" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Style="{StaticResource TitleText}" Text="Fantec" />
+        <Grid x:Name="TitleBar" Grid.ColumnSpan="2" Padding="16,0,0,0" ColumnSpacing="8" SizeChanged="OnTitleBarSizeChanged">
+            <Grid.Resources>
+                <!-- The white title bar buttons keep their colours on hover. -->
+                <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F3F3F5" />
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E8E8EC" />
+                <SolidColorBrush x:Key="ButtonForeground" Color="#4B3E56" />
+                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#4B3E56" />
+                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#4B3E56" />
+                <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+            </Grid.Resources>
+            <Grid.Background>
+                <LinearGradientBrush x:Name="TitleGradient" StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#A8B0BD" Offset="0" />
+                    <GradientStop x:Name="StopA" Color="#A8B0BD" Offset="0.4" />
+                    <GradientStop x:Name="StopB" Color="#DBBEF4" Offset="0.8" />
+                    <GradientStop Color="#DBBEF4" Offset="1" />
+                </LinearGradientBrush>
+            </Grid.Background>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="CaptionColumn" Width="138" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Viewbox Width="22" Height="22" AutomationProperties.AccessibilityView="Raw">
+                    <Canvas Width="24" Height="24">
+                        <Path Fill="{ThemeResource FBarInk}" Data="F1 M11.12,9.69 C7.16,8.26 6.06,3.64 8.92,1.66 C12.22,-0.54 17.94,0.56 19.70,3.86 C15.96,3.64 12.88,5.84 12.99,9.69 Z M14.44,12.39 C17.66,9.68 22.21,11.04 22.49,14.50 C22.75,18.46 18.94,22.86 15.20,22.74 C17.26,19.61 16.89,15.84 13.51,14.01 Z M10.44,13.92 C11.18,18.06 7.73,21.32 4.59,19.84 C1.03,18.08 -0.88,12.58 1.10,9.40 C2.78,12.75 6.23,14.32 9.50,12.30 Z" />
+                        <Ellipse Canvas.Left="9.90" Canvas.Top="9.90" Width="4.20" Height="4.20" Fill="{ThemeResource FAccent}" />
+                    </Canvas>
+                </Viewbox>
+                <TextBlock Text="Fantec" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource FBarInk}" VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusText" FontSize="13" Foreground="{ThemeResource FBarInk}" Opacity="0.7" VerticalAlignment="Center" SizeChanged="OnTitleBarSizeChanged" />
+                <DropDownButton x:Name="ProfileButton" Margin="8,0,0,0" Height="30" Padding="12,0,8,0" CornerRadius="4" BorderThickness="0" FontSize="13" FontWeight="SemiBold"
+                                VerticalAlignment="Center" SizeChanged="OnTitleBarSizeChanged" AutomationProperties.Name="Profile">
+                    <TextBlock x:Name="ProfileText" Text="No profile" />
+                    <DropDownButton.Flyout>
+                        <Flyout x:Name="ProfileFlyout" Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Width="280" Spacing="4">
+                                <ItemsControl x:Name="SlotList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SlotRow">
+                                            <Grid Height="46" Margin="0,0,0,4" Background="Transparent">
+                                                <Border CornerRadius="6" Background="{ThemeResource FWash}" BorderBrush="{ThemeResource FAccent}" BorderThickness="1" Opacity="{x:Bind ActiveOpacity}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Style="{StaticResource SubtleButtonStyle}" Height="46" Padding="10,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsEnabled="{x:Bind HasData}" Click="OnLoadSlot" AutomationProperties.Name="{x:Bind LoadLabel}">
+                                                        <StackPanel>
+                                                            <TextBlock Style="{StaticResource StrongText}" Text="{x:Bind Name}" />
+                                                            <TextBlock Style="{StaticResource SubText}" Text="{x:Bind Status}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Visibility="{x:Bind SaveVisibility}" Click="OnSaveSlot" AutomationProperties.Name="{x:Bind SaveLabel}" ToolTipService.ToolTip="Save current setup here">
+                                                        <FontIcon Glyph="&#xE74E;" FontSize="14" Foreground="{ThemeResource FAccent}" />
+                                                    </Button>
+                                                    <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="32" Padding="0" Visibility="{x:Bind MenuVisibility}" AutomationProperties.Name="Profile options">
+                                                        <FontIcon Glyph="&#xE712;" FontSize="13" />
+                                                        <Button.Flyout>
+                                                            <MenuFlyout>
+                                                                <MenuFlyoutItem Text="Rename" Click="OnRenameSlot" />
+                                                                <MenuFlyoutItem Text="Clear" Click="OnClearSlot" />
+                                                            </MenuFlyout>
+                                                        </Button.Flyout>
+                                                    </Button>
+                                                </Grid>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button x:Name="AddSlotButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6" FontSize="13" Content="Add slot" Click="OnAddSlot" />
+                            </StackPanel>
+                        </Flyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <StackPanel x:Name="HomeActions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="PairButton" Style="{StaticResource TitleBarButton}" Content="Pair" Click="OnPair" />
+                    <Button x:Name="CalibrateButton" Style="{StaticResource TitleBarButton}" Content="Calibrate" Click="OnCalibrate" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Spacing="2">
-                    <Button x:Name="HomeButton" Style="{StaticResource NavButton}" Click="OnHome">
-                        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE80F;" FontSize="16" /><TextBlock Text="Home" /></StackPanel>
-                    </Button>
-                    <Button x:Name="SensorsButton" Style="{StaticResource NavButton}" Click="OnSensors">
-                        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE9D9;" FontSize="16" /><TextBlock Text="Sensors" /></StackPanel>
-                    </Button>
-                    <Button x:Name="SettingsButton" Style="{StaticResource NavButton}" Click="OnSettings">
-                        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="16" /><TextBlock Text="Settings" /></StackPanel>
-                    </Button>
-                    <TextBlock Style="{StaticResource SubText}" FontWeight="SemiBold" Margin="10,18,0,4" Text="Profiles" />
-                </StackPanel>
-                <ScrollViewer Grid.Row="2">
-                    <StackPanel Spacing="4">
-                        <ItemsControl x:Name="SlotList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SlotRow">
-                                    <Grid Height="46" Margin="0,0,0,4" Background="Transparent">
-                                        <Border CornerRadius="6" Background="{ThemeResource FWash}" BorderBrush="{ThemeResource FAccent}" BorderThickness="1" Opacity="{x:Bind ActiveOpacity}" />
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button Style="{StaticResource SubtleButtonStyle}" Height="46" Padding="10,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsEnabled="{x:Bind HasData}" Click="OnLoadSlot" AutomationProperties.Name="{x:Bind LoadLabel}">
-                                                <StackPanel>
-                                                    <TextBlock Style="{StaticResource StrongText}" Text="{x:Bind Name}" />
-                                                    <TextBlock Style="{StaticResource SubText}" Text="{x:Bind Status}" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Visibility="{x:Bind SaveVisibility}" Click="OnSaveSlot" AutomationProperties.Name="{x:Bind SaveLabel}" ToolTipService.ToolTip="Save current setup here">
-                                                <FontIcon Glyph="&#xE74E;" FontSize="14" Foreground="{ThemeResource FAccent}" />
-                                            </Button>
-                                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="32" Padding="0" Visibility="{x:Bind MenuVisibility}" AutomationProperties.Name="Profile options">
-                                                <FontIcon Glyph="&#xE712;" FontSize="13" />
-                                                <Button.Flyout>
-                                                    <MenuFlyout>
-                                                        <MenuFlyoutItem Text="Rename" Click="OnRenameSlot" />
-                                                        <MenuFlyoutItem Text="Clear" Click="OnClearSlot" />
-                                                    </MenuFlyout>
-                                                </Button.Flyout>
-                                            </Button>
-                                        </Grid>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button x:Name="AddSlotButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6" FontSize="13" Content="Add slot" Click="OnAddSlot" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
+            </StackPanel>
+            <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="32" Padding="0" VerticalAlignment="Center"
+                    Click="OnRefresh" AutomationProperties.Name="Refresh sensors" ToolTipService.ToolTip="Refresh sensors (F5)">
+                <FontIcon Glyph="&#xE72C;" FontSize="15" Foreground="{ThemeResource FBarInk}" />
+            </Button>
+        </Grid>
+
+        <Border Grid.Row="1" Background="{ThemeResource FSide}" BorderBrush="{ThemeResource FLine}" BorderThickness="0,0,1,0">
+            <StackPanel Padding="6,8" Spacing="4">
+                <Button x:Name="HomeButton" Style="{StaticResource RailButton}" Click="OnHome" AutomationProperties.Name="Home">
+                    <Grid>
+                        <Rectangle x:Name="HomeMark" Width="3" Height="32" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="{ThemeResource FAccent}" />
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center"><FontIcon Glyph="&#xE80F;" FontSize="20" /><TextBlock Text="Home" HorizontalAlignment="Center" /></StackPanel>
+                    </Grid>
+                </Button>
+                <Button x:Name="SensorsButton" Style="{StaticResource RailButton}" Click="OnSensors" AutomationProperties.Name="Sensors">
+                    <Grid>
+                        <Rectangle x:Name="SensorsMark" Width="3" Height="32" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="{ThemeResource FAccent}" Visibility="Collapsed" />
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center"><FontIcon Glyph="&#xE9D9;" FontSize="20" /><TextBlock Text="Sensors" HorizontalAlignment="Center" /></StackPanel>
+                    </Grid>
+                </Button>
+                <Button x:Name="SettingsButton" Style="{StaticResource RailButton}" Click="OnSettings" AutomationProperties.Name="Settings">
+                    <Grid>
+                        <Rectangle x:Name="SettingsMark" Width="3" Height="32" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="{ThemeResource FAccent}" Visibility="Collapsed" />
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center"><FontIcon Glyph="&#xE713;" FontSize="20" /><TextBlock Text="Settings" HorizontalAlignment="Center" /></StackPanel>
+                    </Grid>
+                </Button>
+            </StackPanel>
         </Border>
 
-        <Grid Grid.Column="1">
+        <Grid Grid.Row="1" Grid.Column="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="48" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid Padding="16,0,150,0" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel x:Name="TitleBar" Orientation="Horizontal" Spacing="12" Background="Transparent">
-                    <TextBlock x:Name="PageTitle" Style="{StaticResource TitleText}" Text="Home" />
-                    <TextBlock x:Name="StatusText" Style="{StaticResource SubText}" />
-                </StackPanel>
-                <StackPanel x:Name="HomeActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button x:Name="PairButton" Style="{StaticResource SmallButton}" Content="Pair" Click="OnPair" />
-                    <Button x:Name="CalibrateButton" Style="{StaticResource SmallAccentButton}" Content="Calibrate" Click="OnCalibrate" />
-                </StackPanel>
-            </Grid>
-
-            <StackPanel Grid.Row="1" Spacing="6" Padding="16,0,16,8" x:Name="Bars">
+            <StackPanel Spacing="6" Padding="16,12,16,0" x:Name="Bars">
                 <InfoBar x:Name="DraftBar" IsClosable="True" Severity="Informational" Title="Unsaved changes restored" Message="Your last unsaved setup is running. Save it to a profile to keep it." CloseButtonClick="OnDraftDismissed">
                     <InfoBar.ActionButton><Button Content="Discard" Click="OnDiscardDraft" /></InfoBar.ActionButton>
                 </InfoBar>
@@ -120,11 +152,11 @@
                 <InfoBar x:Name="EventBar" Severity="Warning" />
             </StackPanel>
 
-            <views:HomeView x:Name="Home" Grid.Row="2" />
-            <ContentControl x:Name="SettingsHost" Grid.Row="2" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <views:HomeView x:Name="Home" Grid.Row="1" />
+            <ContentControl x:Name="SettingsHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
 
-        <Grid x:Name="Scrim" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnScrimTapped" />
-        <Border x:Name="PanelHost" TabFocusNavigation="Cycle" Grid.ColumnSpan="2" Width="620" MaxHeight="680" HorizontalAlignment="Center" Visibility="Collapsed" Margin="24,56" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1" CornerRadius="8" Translation="0,0,64"><Border.Shadow><ThemeShadow /></Border.Shadow></Border>
+        <Grid x:Name="Scrim" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnScrimTapped" />
+        <Border x:Name="PanelHost" TabFocusNavigation="Cycle" Grid.RowSpan="2" Grid.ColumnSpan="2" Width="620" MaxHeight="680" HorizontalAlignment="Center" Visibility="Collapsed" Margin="24,56" Background="{ThemeResource FCard}" BorderBrush="{ThemeResource FLine}" BorderThickness="1" CornerRadius="8" Translation="0,0,64"><Border.Shadow><ThemeShadow /></Border.Shadow></Border>
     </Grid>
 </Window>

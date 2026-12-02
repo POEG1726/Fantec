@@ -59,7 +59,7 @@
                 </Viewbox>
                 <TextBlock Text="Fantec" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource FBarInk}" VerticalAlignment="Center" />
                 <TextBlock x:Name="StatusText" FontSize="13" Foreground="{ThemeResource FBarInk}" Opacity="0.7" VerticalAlignment="Center" SizeChanged="OnTitleBarSizeChanged" />
-                <DropDownButton x:Name="ProfileButton" Margin="8,0,0,0" Height="30" Padding="12,0,8,0" CornerRadius="4" BorderThickness="0" FontSize="13" FontWeight="SemiBold"
+                <DropDownButton x:Name="ProfileButton" FocusVisualPrimaryBrush="{ThemeResource FAccent}" FocusVisualSecondaryBrush="Transparent" FocusVisualPrimaryThickness="1" FocusVisualSecondaryThickness="0" Margin="8,0,0,0" Height="30" Padding="12,0,8,0" CornerRadius="4" BorderThickness="0" FontSize="13" FontWeight="SemiBold"
                                 VerticalAlignment="Center" SizeChanged="OnTitleBarSizeChanged" AutomationProperties.Name="Profile">
                     <TextBlock x:Name="ProfileText" Text="No profile" />
                     <DropDownButton.Flyout>
@@ -105,6 +105,7 @@
                     </DropDownButton.Flyout>
                 </DropDownButton>
                 <StackPanel x:Name="HomeActions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="SetupButton" Style="{StaticResource TitleBarButton}" Content="Setup" Click="OnSetup" ToolTipService.ToolTip="Assisted setup" />
                     <Button x:Name="PairButton" Style="{StaticResource TitleBarButton}" Content="Pair" Click="OnPair" />
                     <Button x:Name="CalibrateButton" Style="{StaticResource TitleBarButton}" Content="Calibrate" Click="OnCalibrate" />
                 </StackPanel>

@@ -14,8 +14,6 @@ public sealed partial class SettingsView : UserControl
     private readonly StackPanel _stack = new() { Spacing = 12, MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Padding = new(16, 0, 16, 24) };
     private Settings? _shown;
 
-    public event Action? SetupRequested;
-
     public SettingsView(Session session)
     {
         _session = session;
@@ -59,10 +57,9 @@ public sealed partial class SettingsView : UserControl
 
         var fans = Section("Fans");
         fans.Children.Add(FormRow.Toggle("Hide fans without a speed sensor", s.HideUnpaired, v => Save(x => x with { HideUnpaired = v }),
-            "They move to the Hidden group below the fan table. Off shows them in the main table."));
+            "They move to the Hidden group below the fan cards. Off shows them with the others."));
         fans.Children.Add(FormRow.Number("Pump minimum %", s.PumpMinimumDuty, 0, 100, 5, v => Save(x => x with { PumpMinimumDuty = v })));
         fans.Children.Add(FormRow.Number("Calibration stops above °C", s.CalibrationTemperatureLimit, 50, 110, 1, v => Save(x => x with { CalibrationTemperatureLimit = v })));
-        fans.Children.Add(Row("Assisted setup", "Run", () => SetupRequested?.Invoke()));
         fans.Children.Add(Row("Reset minimum and maximum readings", "Reset", () => _ = _session.RunAsync(() => _session.Client.ResetMinMaxAsync())));
 
         var critical = Section("Critical temperatures");

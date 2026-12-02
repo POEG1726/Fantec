@@ -52,7 +52,8 @@ public sealed partial class CalibrationPanel : UserControl
         {
             if (!_rows.TryGetValue(fan.Id, out var row))
             {
-                row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 }, new HyperlinkButton { Content = "It is a fan", FontSize = 12, Padding = new(4, 2, 4, 2), HorizontalAlignment = HorizontalAlignment.Right });
+                row = (new CheckBox { FontSize = 13, MinWidth = 0 }, FormRow.Note(""), new ProgressBar { Maximum = 100, Width = 90 }, new HyperlinkButton { Content = "It is a fan", FontSize = 12, Padding = new(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Right,
+                    BorderBrush = Theming.Brush(null!, "FAccent"), BorderThickness = new(1), CornerRadius = new(4) });   // outlined so it is not missed
                 var fanId = fan.Id;
                 row.NotPump.Click += async (_, _) =>
                 {

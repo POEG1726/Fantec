@@ -43,7 +43,6 @@ public sealed partial class MainWindow : Window
         _sensors.CloseRequested += () => ShowPanel(false);
         PanelHost.Child = _sensors;
         _settings = new SettingsView(_session);
-        _settings.SetupRequested += async () => await ShowSetupAsync();
         SettingsHost.Content = _settings;
 
         _session.DocumentChanged += OnDocument;
@@ -256,6 +255,8 @@ public sealed partial class MainWindow : Window
     }
 
     private async void OnAddSlot(object sender, RoutedEventArgs e) => await _session.EditAsync(c => c.AddSlotAsync());
+
+    private async void OnSetup(object sender, RoutedEventArgs e) => await ShowSetupAsync();
 
     private async void OnPair(object sender, RoutedEventArgs e)
     {

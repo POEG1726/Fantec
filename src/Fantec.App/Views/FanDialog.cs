@@ -101,7 +101,7 @@ public static class Dialogs
         var dialog = new ContentDialog
         {
             XamlRoot = root, Title = title, Content = content, CloseButtonText = close, DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            RequestedTheme = ElementTheme.Light,
         };
         if (primary is not null) dialog.PrimaryButtonText = primary;
         dialog.Resources["ContentDialogMaxWidth"] = width + 80;

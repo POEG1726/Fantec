@@ -54,10 +54,6 @@ public sealed partial class SettingsView : UserControl
         _stack.Children.Clear();
 
         var look = Section("Appearance");
-        look.Children.Add(FormRow.Combo("Theme", [(ThemeMode.System, "System"), (ThemeMode.Light, "Light"), (ThemeMode.Dark, "Dark")], s.Theme, v => Save(x => x with { Theme = v })));
-        look.Children.Add(FormRow.Combo("Accent colour",
-            [("#0B7A75", "Teal"), ("#1F63C4", "Blue"), ("#7144C2", "Violet"), ("#B4560A", "Orange"), ("#A8324A", "Red"), ("#3E7A1E", "Green"), ("#586269", "Grey")],
-            s.AccentColor.ToUpperInvariant(), v => Save(x => x with { AccentColor = v })));
         look.Children.Add(FormRow.Combo("Temperature unit", [(TemperatureUnit.Celsius, "Celsius"), (TemperatureUnit.Fahrenheit, "Fahrenheit")], s.TemperatureUnit,
             v => { Save(x => x with { TemperatureUnit = v }); }));
 

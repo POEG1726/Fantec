@@ -64,7 +64,6 @@ public sealed partial class MainWindow : Window
         }
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Root.Loaded += async (_, _) => await _session.StartAsync();
-        Root.ActualThemeChanged += (_, _) => Theming.ApplyCaption(AppWindow, Root.ActualTheme);
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);
     }
@@ -78,7 +77,7 @@ public sealed partial class MainWindow : Window
     private void OnDocument()
     {
         var d = _session.Document;
-        Theming.Apply(Root, AppWindow, d.Settings);
+        Theming.Apply(Root, AppWindow);
         var rows = new List<SlotRow>();
         if (d.LastUnsavedAt is { } unsaved)
             rows.Add(new SlotRow { Index = SlotRow.LastUnsavedIndex, Name = "Last unsaved", Status = Date(unsaved), HasData = true, Active = false });

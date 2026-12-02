@@ -394,10 +394,17 @@ internal sealed class ServiceHost : IDisposable
             "cancelPairing" => WithAction(engine.CancelPairing),
             "getBiosTargets" => Element(HwmSetupData.GetTargets()),
             "planBiosExport" => Element(HwmSetupData.Plan(Required(a.TargetId, "targetId"), engine.Document,
-                a.Assignments, a.BaseImageBase64, engine.RawSensors)),
+                // Hardware readings under their own names, plus custom sensors, whose live values pick a substitute source.
+                a.Assignments, a.BaseImageBase64, [.. engine.RawSensors, .. CustomReadings()])),
             "shutdown" => Element(true),
             _ => throw new FantecException(ErrorCode.NotFound, $"Unknown method '{method}'.")
         };
+    }
+
+    private IEnumerable<SensorReading> CustomReadings()
+    {
+        var custom = engine.Document.CustomSensors.Select(sensor => sensor.Id).ToHashSet(StringComparer.Ordinal);
+        return engine.Snapshot.Sensors.Where(sensor => custom.Contains(sensor.Id));
     }
 
     private JsonElement ImportFanControl(Session session, PipeArguments arguments)

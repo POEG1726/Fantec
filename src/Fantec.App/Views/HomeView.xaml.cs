@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Fantec.App.Controls;
 using Fantec.App.Services;
 using Fantec.App.ViewModels;
 using Fantec.Contracts;
@@ -18,6 +19,10 @@ public sealed partial class HomeView : UserControl
     private readonly ObservableCollection<CurveRow> _curves = [];
     private readonly Dictionary<string, FanRow> _rows = [];
     private bool _hiddenOpen;
+    private int _holdOrder;     // reorders waiting for the service
+
+    // While a card is dragged or a new order is on its way, the sections keep the order they show.
+    private bool HoldOrder => _holdOrder > 0 || CardDrag.Active;
 
     public HomeView()
     {
@@ -27,6 +32,22 @@ public sealed partial class HomeView : UserControl
         HiddenFans.ItemsSource = _hiddenFans;
         CurveList.ItemsSource = _curves;
         Motion.Fold(HiddenFans);
+        CardDrag.Attach(MainFans, Scroll, (from, to) => Reorder(_mainFans, from, to, r => r.Id, (c, ids) => c.ReorderFansAsync(ids)));
+        CardDrag.Attach(HiddenFans, Scroll, (from, to) => Reorder(_hiddenFans, from, to, r => r.Id, (c, ids) => c.ReorderFansAsync(ids)));
+        CardDrag.Attach(CurveList, Scroll, (from, to) => Reorder(_curves, from, to, r => r.Id, (c, ids) => c.ReorderCurvesAsync(ids)));
+    }
+
+    // The cards show the new order at once. Until the service answers, documents and snapshots leave the order alone,
+    // so an older one does not move the card back for a moment.
+    private async void Reorder<T>(ObservableCollection<T> rows, int from, int to, Func<T, string> id, Func<IFantecClient, string[], Task<Document>> reorder)
+    {
+        if (from < 0 || to < 0 || from >= rows.Count || to >= rows.Count) return;
+        rows.Move(from, to);
+        var ids = rows.Select(id).ToArray();
+        _holdOrder++;
+        await _session.EditAsync(c => reorder(c, ids));
+        _holdOrder--;
+        LoadDocument();       // curves are only put in order here
     }
 
     private void OnExpandLoaded(object sender, RoutedEventArgs e) => Motion.ExpandLoaded(sender, e);
@@ -54,8 +75,9 @@ public sealed partial class HomeView : UserControl
             row.Load(fan, choices);
         }
 
-        Sync(_curves, document.Curves.Select(c => c.Id), r => r.Id, id => new CurveRow(id));
-        foreach (var row in _curves) row.Load(_session, _session.Curve(row.Id)!);
+        if (!HoldOrder) Sync(_curves, document.Curves.Select(c => c.Id), r => r.Id, id => new CurveRow(id));
+        foreach (var row in _curves)
+            if (_session.Curve(row.Id) is { } curve) row.Load(_session, curve);     // a curve deleted during a hold keeps its card until the hold ends
         CurveCount.Text = _curves.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         NoCurves.Visibility = _curves.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateLive();
@@ -68,8 +90,11 @@ public sealed partial class HomeView : UserControl
         var ordered = _session.Document.Fans.OrderBy(f => f.Order).ToList();
         bool Hidden(Fan f) => readings.TryGetValue(f.Id, out var r)
             ? r.InHiddenGroup : f.Hidden || (_session.Document.Settings.HideUnpaired && f.SpeedSensorId is null);
-        Sync(_mainFans, ordered.Where(f => !Hidden(f)).Select(f => f.Id), r => r.Id, id => _rows[id]);
-        Sync(_hiddenFans, ordered.Where(Hidden).Select(f => f.Id), r => r.Id, id => _rows[id]);
+        if (!HoldOrder)
+        {
+            Sync(_mainFans, ordered.Where(f => !Hidden(f)).Select(f => f.Id), r => r.Id, id => _rows[id]);
+            Sync(_hiddenFans, ordered.Where(Hidden).Select(f => f.Id), r => r.Id, id => _rows[id]);
+        }
         foreach (var row in _mainFans.Concat(_hiddenFans)) row.Update(readings.GetValueOrDefault(row.Id));
         NoFans.Text = _hiddenFans.Count == 0
             ? "No controllable fans found. Motherboard and CPU access needs the PawnIO driver from pawnio.eu. Install it and restart the PC."
@@ -126,6 +151,7 @@ public sealed partial class HomeView : UserControl
     // Taps on the card's buttons and combo box do their own thing; anywhere else opens the dialog.
     private async void OnCurveCardTapped(object sender, TappedRoutedEventArgs e)
     {
+        if (CardDrag.JustDropped(sender)) return;
         var node = e.OriginalSource as DependencyObject;
         for (; node is not null && !ReferenceEquals(node, sender); node = VisualTreeHelper.GetParent(node))
             if (node is ButtonBase or ComboBox or ComboBoxItem) return;

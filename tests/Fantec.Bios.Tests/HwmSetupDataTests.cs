@@ -324,12 +324,17 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void RefusesAMixWithNoReadableInput()
+    public void MixWithNoReadableInputFollowsTheNearestSource()
     {
+        // The BIOS reads neither sensor, so the curve follows the board sensor that reads nearest the first one now.
         SensorReading[] sensors =
         [
-            new() { Id = "/ram/0/temperature/0", Name = "DIMM #1", Group = "Memory" },
-            new() { Id = "/gpu-nvidia/0/temperature/0", Name = "GPU Core", Group = "GPU" }
+            new() { Id = "/ram/0/temperature/0", Name = "DIMM #1", Group = "Memory", Value = 41 },
+            new() { Id = "/gpu-nvidia/0/temperature/0", Name = "GPU Core", Group = "GPU", Value = 60 },
+            new() { Id = "/lpc/nct6687dr/0/temperature/0", Name = "CPU Core", Group = "Motherboard", Value = 50 },
+            new() { Id = "/lpc/nct6687dr/0/temperature/1", Name = "System", Group = "Motherboard", Value = 35 },
+            new() { Id = "/lpc/nct6687dr/0/temperature/2", Name = "VRM MOS", Group = "Motherboard", Value = 44 },
+            new() { Id = "/lpc/nct6687dr/0/temperature/3", Name = "Chipset", Group = "Motherboard", Value = 55 }
         ];
         var mix = new MixCurve { Id = "curve", Name = "Mixed", Function = MixFunction.Max, CurveIds = ["dimm", "gpu"] };
         var doc = new Document
@@ -337,9 +342,14 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
             Fans = [BoardFan(0, "CPU Fan")],
             Curves = [mix, Linear with { Id = "dimm", SourceId = "/ram/0/temperature/0" }, Linear with { Id = "gpu", SourceId = "/gpu-nvidia/0/temperature/0" }]
         };
-        var refusal = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers).Refusal;
-        Assert.Contains("'DIMM #1' has no BIOS", refusal);
-        Assert.Contains("'GPU Core' has no BIOS", refusal);
+        var header = Assert.Single(HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers);
+        Assert.Null(header.Refusal);
+        Assert.Equal("MOS", header.Source);
+        Assert.Equal(4, header.Points.Count);
+        Assert.Equal(
+            ["For 'CPU Fan', 'CPU' follows MOS in the BIOS: 'DIMM #1' has no BIOS temperature source.",
+             "For 'CPU Fan', 'CPU' follows MOS in the BIOS: 'GPU Core' has no BIOS temperature source."],
+            header.Warnings.Where(w => w.Contains(" follows ", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -382,7 +392,11 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Contains("cannot represent", Plan(new AutoCurve { Id = "curve", Name = "Auto" }).Refusal);
         Assert.Contains("cannot represent", Plan(new TriggerCurve { Id = "curve", Name = "Trigger" }).Refusal);
         Assert.Contains("cannot represent", Plan(new SyncCurve { Id = "curve", Name = "Sync" }).Refusal);
-        Assert.Contains("does not map", Plan(Linear with { SourceId = "temp.gpu.core" }).Refusal);
+        Assert.Contains("uses System, not CPU Core", Plan(Linear with { SourceId = "temp.board.system" }).Refusal);
+        // A sensor the BIOS cannot read at all follows the assigned source instead.
+        var gpu = Plan(Linear with { SourceId = "temp.gpu.core" });
+        Assert.Null(gpu.Refusal);
+        Assert.Contains(gpu.Warnings, w => w.Contains("follows CPU Core in the BIOS", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -472,8 +486,9 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Equal("CPU Core", plans["cpu-fan-1"].Source);
         Assert.Null(plans["system-fan-1"].Refusal);
         Assert.Equal("System", plans["system-fan-1"].Source);
-        Assert.Contains("GPU Core", plans["system-fan-2"].Refusal);
-        Assert.Contains("no BIOS", plans["system-fan-2"].Refusal);
+        // Without readings to compare, an unreadable sensor follows the header's default source.
+        Assert.Null(plans["system-fan-2"].Refusal);
+        Assert.Contains(plans["system-fan-2"].Warnings, w => w.Contains("'GPU Core' has no BIOS temperature source", StringComparison.Ordinal));
         // One input on each source: the first one wins and the other is left out.
         Assert.Null(plans["system-fan-3"].Refusal);
         Assert.Equal("CPU Core", plans["system-fan-3"].Source);
@@ -533,8 +548,8 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
             Assert.Equal(source, plans[header].Source);
             Assert.Equal(4, plans[header].Points.Count);
         }
-        Assert.Contains("DIMM #1", plans["system-fan-4"].Refusal);
-        Assert.Contains("no BIOS", plans["system-fan-4"].Refusal);
+        Assert.Null(plans["system-fan-4"].Refusal);
+        Assert.Contains(plans["system-fan-4"].Warnings, w => w.Contains("'DIMM #1' has no BIOS temperature source", StringComparison.Ordinal));
 
         // A repeated name carries its device prefix; only a time average is followed to its source.
         sensors[3] = sensors[3] with { Name = "Nuvoton NCT6687D-R: Chipset" };
@@ -542,7 +557,8 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         plans = HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers.ToDictionary(header => header.HeaderId);
         Assert.Equal("Chipset A", plans["ez-conn-fan"].Source);
         Assert.Null(plans["ez-conn-fan"].Refusal);
-        Assert.Contains("CPU offset", plans["system-fan-3"].Refusal);
+        Assert.Null(plans["system-fan-3"].Refusal);
+        Assert.Contains(plans["system-fan-3"].Warnings, w => w.Contains("'CPU offset' has no BIOS temperature source", StringComparison.Ordinal));
     }
 
     private static Fan BoardFan(int index, string systemName) => new()

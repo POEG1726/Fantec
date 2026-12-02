@@ -159,7 +159,7 @@ public static class BiosPanel
         row.Children.Add(result);
         // A left-out mix input changes what the BIOS does, so it is shown, not only in the tooltip.
         // The line sits under the fan's own row, so the warning's "For '<fan>', " is dropped.
-        var leftOut = plan.Warnings.Where(w => w.Contains(" is left out: ", StringComparison.Ordinal))
+        var leftOut = plan.Warnings.Where(w => w.Contains(" is left out: ", StringComparison.Ordinal) || w.Contains(" in the BIOS: ", StringComparison.Ordinal))
             .Select(w => w.StartsWith("For '", StringComparison.Ordinal) ? w[(w.IndexOf("', ", StringComparison.Ordinal) + 3)..] : w).ToList();
         if (leftOut.Count > 0)
         {

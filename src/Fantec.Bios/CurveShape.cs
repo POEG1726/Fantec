@@ -42,6 +42,8 @@ internal sealed class CurveShape
         var completed = new Dictionary<string, CurveShape?>(StringComparer.Ordinal);
         var reasons = new List<string>();
         var followed = false;       // a kept input reads the source
+        // When no sensor under the curve reads this source, the ones the BIOS cannot read at all follow it instead.
+        var substitute = !LeafSensors(fan, document).Any(id => BiosSource(id, document, sensors) == source);
         var shape = fan.ManualDuty is double manual
             ? Constant(manual)
             : Resolve(fan.CurveId ?? throw new ExportRefusal("The fan needs a curve or manual duty."));
@@ -102,6 +104,12 @@ internal sealed class CurveShape
                 return FromPoints(points);
             }
             var name = SensorName(sourceId, document, sensors);
+            if (mapped is null && substitute && sourceId is not null)
+            {
+                followed = true;
+                leftOut.Add($"For '{fan.DisplayName}', '{curve.Name}' follows {source} in the BIOS: '{name}' has no BIOS temperature source.");
+                return FromPoints(points);
+            }
             var reason = mapped is null ? $"'{name}' has no BIOS temperature source" : $"'{name}' uses {mapped}, not {source}";
             reasons.Add(reason);
             leftOut.Add($"For '{fan.DisplayName}', '{curve.Name}' is left out: {reason}.");
@@ -150,16 +158,31 @@ internal sealed class CurveShape
         }
     }
 
-    // The BIOS source used by most sensor curves under the fan's curve, the first in input order on a tie; null when
-    // none has one (flat curve, manual duty, or only unreadable sensors, which FromFan then refuses).
+    // The BIOS source used by most sensor curves under the fan's curve, the first in input order on a tie. When the BIOS
+    // reads none of them, the source whose live reading is nearest the first sensor's, so the curve's temperatures
+    // stay about where they are. Null for a flat curve or manual duty, or without readings to compare.
     public static string? SourceOf(Fan fan, Document document, IReadOnlyList<SensorReading>? sensors)
     {
-        var sources = new List<string?>();
+        var leaves = LeafSensors(fan, document);
+        var mapped = leaves.Select(id => BiosSource(id, document, sensors)).OfType<string>()
+            .GroupBy(source => source).OrderByDescending(group => group.Count()).FirstOrDefault()?.Key;
+        if (mapped is not null || leaves.Count == 0)
+            return mapped;
+        if (sensors?.FirstOrDefault(s => s.Id == leaves[0])?.Value is not double reading)
+            return null;
+        return sensors.Where(s => s.Kind == SensorKind.Temperature && s.Value is not null)
+            .Select(s => (Source: BiosSource(s.Id, document, sensors), Distance: Math.Abs(s.Value!.Value - reading)))
+            .Where(x => x.Source is not null).OrderBy(x => x.Distance).FirstOrDefault().Source;
+    }
+
+    // The sensors of the Graph and Linear curves under the fan's curve, depth first in input order.
+    private static List<string> LeafSensors(Fan fan, Document document)
+    {
+        var ids = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (fan.ManualDuty is null)
             Collect(fan.CurveId);
-        return sources.OfType<string>().GroupBy(source => source).OrderByDescending(group => group.Count())
-            .FirstOrDefault()?.Key;
+        return ids;
 
         void Collect(string? id)
         {
@@ -167,8 +190,8 @@ internal sealed class CurveShape
                 return;
             switch (document.Curves.FirstOrDefault(c => c.Id == id))
             {
-                case LinearCurve linear: sources.Add(BiosSource(linear.SourceId, document, sensors)); break;
-                case GraphCurve graph: sources.Add(BiosSource(graph.SourceId, document, sensors)); break;
+                case LinearCurve { SourceId: { } source }: ids.Add(source); break;
+                case GraphCurve { SourceId: { } source }: ids.Add(source); break;
                 case MixCurve mix: foreach (var input in mix.CurveIds) Collect(input); break;
             }
         }

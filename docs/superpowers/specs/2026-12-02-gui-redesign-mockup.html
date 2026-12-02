@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantec v4 · 配色</title>
+<style>
+  body { margin: 0; padding: 16px 16px 80px; background: #cfd5d9; font-family: "Microsoft YaHei UI", sans-serif; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .intro { font-size: 14px; color: #333; margin: 0 0 12px; line-height: 1.7; max-width: 1240px; }
+
+  /* ---------- palette panel ---------- */
+  .panel { max-width: 1240px; background: #fff; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: 13px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .preset { display: flex; align-items: center; gap: 8px; border: 1px solid #d5dadd; border-radius: 6px; padding: 5px 10px 5px 6px; background: #fff; cursor: pointer; font: inherit; }
+  .preset.on { border-color: #222; box-shadow: 0 0 0 1px #222 inset; }
+  .sw { display: flex; border-radius: 4px; overflow: hidden; border: 1px solid rgba(0,0,0,.15); }
+  .sw i { width: 12px; height: 22px; display: block; }
+  .pickers { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+  .pickers label { display: flex; align-items: center; gap: 6px; }
+  .pickers input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid #ccc; border-radius: 4px; background: none; cursor: pointer; }
+  .out { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
+  .out code { flex: 1; font-size: 12px; background: #f3f4f5; padding: 6px 8px; border-radius: 4px; overflow-x: auto; white-space: nowrap; }
+  .out button { font: inherit; padding: 5px 12px; border-radius: 4px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+
+  /* ---------- the window ---------- */
+  .win { --bg:#F4F6F8; --bar:#1F2937; --barInk:#fff; --rail:#EAEDF0; --card:#fff; --cardInk:#1B2226; --sub:#5B6670; --line:#DDE2E6; --accent:#2563EB; --hot:#C2410C; --field:#fff;
+    font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; font-size: 13px; color: var(--cardInk);
+    max-width: 1240px; min-width: 940px; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.2); background: var(--bg); position: relative; }
+  .bar { height: 52px; border-bottom: 1px solid var(--line); box-sizing: border-box; background: linear-gradient(90deg, var(--bar) var(--g0, 35%), var(--bar2) var(--g1, 85%)); color: var(--barInk); display: flex; align-items: center; gap: 12px; padding: 0 14px 0 18px; }
+  .bar .logo { width: 24px; height: 24px; }
+  .bar .title { font-size: 16px; font-weight: 600; }
+  .bar .grow { flex: 1; }
+  .bar .ib { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 4px; }
+  .bar .ib svg { width: 18px; height: 18px; }
+  /* secondary title-bar buttons: translucent white fill instead of a thin outline */
+  .bar .prof { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 4px; }
+  .bar .bbtn { height: 30px; padding: 0 14px; border-radius: 4px; display: grid; place-items: center; }
+  /* all three title-bar buttons: white with a darkened title-bar purple */
+  .bar .prof, .bar .bbtn, .bar.v1 .bbtn.acc { background: #FFFFFF; color: #4B3E56; box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 600; }
+  #strip { display: none; }
+  .bar.v1 .bbtn.acc { background: #FFFFFF; color: color-mix(in srgb, var(--bar2) 50%, black); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+  .bar.v2 .bbtn.acc { background: color-mix(in srgb, var(--bar2) 55%, black); color: #FFFFFF; }
+  .bar.v3 .bbtn.acc { background: #2F343B; color: #FFFFFF; }
+  .bar.v4 .bbtn.acc { background: rgba(255,255,255,.62); color: var(--barInk); }
+  .strip { background: transparent !important; box-shadow: none !important; min-width: 0 !important; display: grid; gap: 10px; margin-bottom: 16px; }
+  .strip .opt { cursor: pointer; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.15); outline: 3px solid transparent; outline-offset: 2px; }
+  .strip .opt.on { outline-color: #222; }
+  .strip .lbl { font-family: "Microsoft YaHei UI", sans-serif; font-size: 13px; color: #333; margin: 0 0 4px 2px; }
+  .body { display: grid; grid-template-columns: 84px 1fr; min-height: 760px; }
+  .rail { border-right: 1px solid var(--line); background: var(--rail); padding: 8px 6px; display: flex; flex-direction: column; gap: 4px; }
+  .ri { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 8px; border-radius: 6px; color: var(--railSub); position: relative; }
+  .ri svg { width: 20px; height: 20px; }
+  .ri.on { background: var(--railOn); color: var(--railInk); }
+  .ri.on::before { content: ""; position: absolute; left: -6px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--accent); }
+  .main { padding: 14px 18px 24px; color: var(--pageInk); }
+  .sec { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin: 4px 0 10px; }
+  .sec .cnt { font-weight: 400; color: var(--pageSub); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 12px; margin-bottom: 22px; align-items: start; }
+  .card { background: var(--card); color: var(--cardInk); border: 1px solid var(--line); border-radius: 8px; }
+  .muted { color: var(--sub); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .tile { padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; row-gap: 4px; }
+  .tile .name { grid-column: 1/3; color: var(--sub); }
+  .tile .val { font-size: 20px; font-weight: 600; }
+  .tile .range { color: var(--sub); align-self: end; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 22px; }
+
+  .fc { padding: 12px 14px; display: grid; gap: 10px; }
+  .hd { display: flex; align-items: center; gap: 10px; }
+  .hd .ic { width: 22px; height: 22px; color: var(--sub); flex: none; }
+  .hd .nm { flex: 1; font-weight: 600; }
+  .hd .more { width: 18px; height: 18px; color: var(--sub); }
+  .ctl { display: flex; align-items: center; gap: 10px; }
+  .tog { width: 40px; height: 20px; border-radius: 10px; background: var(--accent); position: relative; box-sizing: border-box; flex: none; }
+  .tog::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 6px; background: var(--accentInk); top: 4px; left: 24px; }
+  .tog.off { background: transparent; border: 2px solid #4A4D52; }
+  .tog.off::after { background: #4A4D52; top: 2px; left: 2px; }
+  .combo { flex: 1; height: 30px; min-width: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--field); display: flex; align-items: center; padding: 0 10px; justify-content: space-between; gap: 6px; }
+  .combo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .caret { width: 10px; height: 10px; color: var(--sub); flex: none; }
+  .read { display: flex; align-items: baseline; gap: 10px; }
+  .read .d { font-size: 24px; font-weight: 600; }
+  .read .grow { flex: 1; }
+  .chev { width: 16px; height: 16px; color: var(--sub); align-self: center; }
+  .track { height: 4px; background: var(--line); position: relative; border-radius: 2px; }
+  .track i { position: absolute; left: 0; top: 0; height: 100%; background: var(--accent); border-radius: 2px; }
+  .track b { position: absolute; width: 14px; height: 14px; border-radius: 7px; background: var(--accent); top: -5px; margin-left: -7px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .track.fw { background: var(--line); }
+  .track.fw i { background: var(--sub); }
+  .st { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); }
+  .st.manual .dot { background: transparent; border: 2px solid var(--accent); box-sizing: border-box; }
+  .st.fw .dot { background: var(--sub); }
+  .st.bad { color: var(--hot); }
+  .st.bad .dot { background: var(--hot); }
+  .fc.bad { border-color: var(--hot); border-width: 1.5px; }
+  .cap { display: flex; margin-right: -14px; margin-left: 6px; align-self: stretch; }
+  .cap span { width: 46px; display: grid; place-items: center; }
+  .cap svg { width: 10px; height: 10px; }
+  .det { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .det .f { display: grid; gap: 3px; }
+  .det .box { height: 28px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); display: flex; align-items: center; padding: 0 8px; }
+
+  .cc { padding: 12px 14px 0; display: grid; gap: 10px; overflow: hidden; }
+  .cc .read .d { font-size: 22px; }
+  .edit { color: var(--accent); font-weight: 600; }
+  .graph { position: relative; height: 64px; margin: 0 -14px; }
+  .graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .graph .pt { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--card); border: 2px solid var(--accent); margin: -7px 0 0 -7px; }
+  .members { display: grid; gap: 6px; padding-bottom: 14px; }
+  .members div { display: flex; align-items: center; gap: 8px; }
+
+  .fab { position: absolute; right: 22px; bottom: 22px; width: 52px; height: 52px; border-radius: 26px; background: var(--accent); color: var(--accentInk); display: grid; place-items: center; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+  .fab svg { width: 22px; height: 22px; }
+</style>
+</head>
+<body>
+<h1>v4：照 Fan Control 的布局，配色可以自己调</h1>
+<p class="intro">布局照 Fan Control：顶部一条有颜色的标题栏，左侧是窄导航栏，主页依次是温度、风扇卡片、曲线卡片，右下角一个 "+"。细节保留 A：Segoe UI、8 px 圆角、细描边、带框下拉框，Output 是细滑轨。<br>
+我自己做的决定：配置槽没地方放了，改成标题栏里的 "Profile 1" 下拉框；CPU Fan 那张卡片展示的是展开状态（Step、Offset 这些参数直接在卡片里改，和 Fan Control 一样）。<br>
+现在只留浅色、蓝色系的预设。在下面点预设配色，或者用色块自己调。调好后点"复制"，把那串文字发给我就行。</p>
+
+<div class="panel">
+  <div class="presets" id="presets"></div>
+  <div class="pickers" id="pickers"></div>
+  <div class="out"><code id="code"></code><button id="copy">复制</button></div>
+</div>
+
+<div class="win strip" id="strip"></div>
+<div class="win" id="win"></div>
+
+<script>
+const I = {
+  logo: '<svg class="logo" viewBox="0 0 24 24" fill="currentColor"><path d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm.5-9c4.5 0 4.6 3.57 2.25 4.75-.99.49-1.43 1.54-1.62 2.47.48.2.9.51 1.22.91 3.7-2 7.65-1.21 7.65 2.37 0 4.5-3.57 4.6-4.75 2.23-.5-.99-1.56-1.43-2.49-1.62-.2.48-.51.89-.91 1.230 1.99 3.69 1.2 7.66-2.37 7.66-4.5 0-4.59-3.58-2.24-4.76.98-.49 1.42-1.53 1.62-2.45-.49-.2-.92-.52-1.24-.92C5.96 15.85 2 15.07 2 11.5 2 7 5.56 6.89 6.74 9.26c.5.99 1.55 1.42 2.47 1.61.2-.48.51-.9.92-1.22C8.14 5.96 8.93 2 12.5 2z"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M6 12h3l2-4 3 8 2-4h2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>',
+  gauge: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.3" fill="currentColor"/></svg>',
+  chart: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4v16h16"/><path d="M7 15l4-3 3 2 5-6"/></svg>',
+  mix: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l5-6 4 4 4-6 5 5"/><path d="M3 12l5-4 4 3 4-5 5 3"/></svg>',
+  caret: '<svg class="caret" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3.5l3 3 3-3"/></svg>',
+  up: '<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 10l4-4 4 4"/></svg>',
+  down: '<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6l4 4 4-4"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>',
+};
+const more = `<svg class="more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>`;
+
+const fans = [
+  ["CPU Fan", "CPU cooling", 45, 1085, "ok", true],
+  ["Pump", "Manual", 70, 1790, "manual"],
+  ["GPU Fan 1", "GPU cooling", 30, 714, "ok"],
+  ["GPU Fan 2", "GPU cooling", 30, 0, "bad"],
+  ["Front Intake 1", "Case airflow", 45, 845, "ok"],
+  ["Front Intake 2", "Case airflow", 45, 842, "ok"],
+  ["Rear Exhaust", "No curve", 38, 623, "fw"],
+  ["Top Exhaust", "Top exhaust", 31, 595, "ok"],
+  ["Bottom Intake", "Case airflow", 45, 736, "ok"],
+];
+const stText = { ok: "Following", manual: "Manual", bad: "Stalled", fw: "Motherboard" };
+const stCls = { ok: "", manual: "manual", bad: "bad", fw: "fw" };
+
+function fanCard([n, c, d, rpm, s, open]) {
+  const track = s === "manual" ? `<div class="track"><i style="width:${d}%"></i><b style="left:${d}%"></b></div>`
+    : `<div class="track${s === "fw" ? " fw" : ""}"><i style="width:${d}%"></i></div>`;
+  const det = open ? `<div class="det">${[["Step up", "8 %/s"], ["Step down", "4 %/s"], ["Start %", "9 %"], ["Stop %", "6 %"], ["Offset", "0 %"], ["Minimum %", "0 %"]]
+    .map(([l, v]) => `<div class="f"><span class="muted">${l}</span><div class="box num">${v}</div></div>`).join("")}</div>` : "";
+  return `<div class="card fc${s === "bad" ? " bad" : ""}">
+    <div class="hd">${I.gauge}<span class="nm">${n}</span>${more}</div>
+    <div class="ctl"><div class="tog${s === "fw" ? " off" : ""}"></div><div class="combo"><span>${c}</span>${I.caret}</div></div>
+    <div class="read"><span class="d num">${d} %</span><span class="grow"></span><span class="num">${rpm} RPM</span>${open ? I.up : I.down}</div>
+    ${track}
+    <div class="st ${stCls[s]}"><span class="dot"></span>${stText[s]}</div>
+    ${det}
+  </div>`;
+}
+
+function graph(pts, cur) {
+  // temperature 20..100 -> x 0..220, duty 0..100 -> y 60..4
+  const X = t => (t - 20) / 80 * 220, Y = d => 62 - d / 100 * 56;
+  const line = pts.map(([t, d]) => `${X(t).toFixed(1)},${Y(d).toFixed(1)}`).join(" ");
+  const area = `0,64 ${line} 220,64`;
+  let dy = pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (cur >= pts[i - 1][0]) { const [t0, d0] = pts[i - 1], [t1, d1] = pts[i]; dy = cur >= t1 ? d1 : d0 + (d1 - d0) * (cur - t0) / (t1 - t0); }
+  return `<div class="graph"><svg viewBox="0 0 220 64" preserveAspectRatio="none">
+      <polygon points="${area}" fill="var(--accent)" fill-opacity=".14"/>
+      <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg><span class="pt" style="left:${X(cur) / 220 * 100}%;top:${Y(dy) / 64 * 100}%"></span></div>`;
+}
+const curves = [
+  { n: "CPU cooling", src: "41 °C · CPU Package", v: "45 %", ic: I.chart, pts: [[20, 31], [32, 31], [78, 100], [100, 100]], cur: 41 },
+  { n: "GPU cooling", src: "42 °C · GPU Core", v: "30 %", ic: I.chart, pts: [[20, 20], [45, 20], [60, 40], [72, 70], [80, 100], [100, 100]], cur: 42 },
+  { n: "Coolant pump", src: "Fixed speed", v: "76 %", ic: I.chart, pts: [[20, 76], [100, 76]], cur: 30 },
+  { n: "Case airflow", fn: "Max", v: "45 %", ic: I.mix, members: ["CPU cooling", "GPU cooling"] },
+  { n: "Rear exhaust", src: "31 °C · System", v: "36 %", ic: I.chart, pts: [[20, 20], [30, 20], [30, 36], [55, 36], [60, 60], [100, 60]], cur: 31 },
+];
+function curveCard(c) {
+  const body = c.members
+    ? `<div class="combo"><span>Function: ${c.fn}</span>${I.caret}</div>
+       <div class="read"><span class="d num">${c.v}</span><span class="grow"></span><span class="edit">Edit</span></div>
+       <div class="members">${c.members.map(m => `<div><span class="dot"></span>${m}</div>`).join("")}</div>`
+    : `<div class="combo"><span>${c.src}</span>${I.caret}</div>
+       <div class="read"><span class="d num">${c.v}</span><span class="grow"></span><span class="edit">Edit</span></div>
+       ${graph(c.pts, c.cur)}`;
+  return `<div class="card cc"><div class="hd">${c.ic}<span class="nm">${c.n}</span>${more}</div>${body}</div>`;
+}
+const tiles = [["CPU Package", "41 °C", "40 – 41"], ["GPU Core", "42 °C", "41 – 42"], ["Coolant", "30 °C", "30 – 30"], ["System", "31 °C", "30 – 31"]];
+
+const barHtml = v => `
+  <div class="bar ${v}">${I.logo}<span class="title">Fantec</span><span class="muted" style="color:inherit;opacity:.7">Simulation</span>
+    <div class="prof" style="margin-left:18px">Profile 1 ${I.caret.replace('class="caret"', 'class="caret" style="color:inherit"')}</div>
+    <div class="bbtn">Pair</div><div class="bbtn acc">Calibrate</div>
+    <span class="grow"></span>
+    <div class="ib">${I.refresh}</div>
+    <div class="cap">
+      <span><svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="1"><path d="M0 5.5h10"/></svg></span>
+      <span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x=".5" y=".5" width="9" height="9" rx="1"/></svg></span>
+      <span><svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="1"><path d="M0 0l10 10M10 0L0 10"/></svg></span>
+    </div>
+  </div>`;
+const barOpts = [
+  ["v1", "方案 1：白底，字用标题栏紫灰的加深色。最干净，和标题栏同一色系"],
+  ["v2", "方案 2：深紫灰实心，白字。最醒目，但颜色还在标题栏的色系里"],
+  ["v3", "方案 3：深灰实心，白字。中性，不和任何颜色抢"],
+  ["v4", "方案 4：半透明白，比 Pair 更白一点。最低调，几乎不突出"],
+];
+document.getElementById("strip").innerHTML = barOpts.map(([v, l]) => `<div><div class="lbl">${l}</div><div class="opt" data-v="${v}">${barHtml(v)}</div></div>`).join("");
+document.getElementById("win").innerHTML = `
+  <div id="mainbar">${barHtml("v1")}</div>
+  <div class="body">
+    <div class="rail">
+      <div class="ri on">${I.home}Home</div>
+      <div class="ri">${I.pulse}Sensors</div>
+      <div class="ri">${I.gear}Settings</div>
+    </div>
+    <div class="main">
+      <div class="sec">Fans <span class="cnt">9</span></div>
+      <div class="grid">${fans.map(fanCard).join("")}</div>
+      <div class="sec">Curves <span class="cnt">5</span></div>
+      <div class="grid">${curves.map(curveCard).join("")}</div>
+    </div>
+  </div>
+  <div class="fab">${I.plus}</div>`;
+
+/* ---------- palettes ---------- */
+const keys = [["accent", "主色"], ["bar", "标题栏左"], ["bar2", "标题栏右"],["bg", "背景"], ["rail", "导航栏"], ["card", "卡片"], ["cardInk", "文字"], ["sub", "次要文字"], ["line", "描边"], ["hot", "告警"]];
+const presets = {
+  "灰→紫灰标题栏 + 天蓝": { accent: "#0EA5E9", bar: "#A8B0BD", bar2: "#DBBEF4", btn: "#FFFFFF", bg: "#F2F5F9", rail: "#E4EAF1", card: "#FFFFFF", cardInk: "#13202E", sub: "#6E7074", line: "#DFE1E4", hot: "#C2410C" },
+  "天蓝 + 紫灰导航": { accent: "#0EA5E9", bar: "#4B5058", bar2: "#967CAB", btn: "#FFFFFF", bg: "#F4F5F7", rail: "#967CAB", card: "#FFFFFF", cardInk: "#1C1F23", sub: "#6E7074", line: "#DFE1E4", hot: "#C2410C" },
+  "天蓝 + 海军蓝导航": { accent: "#0EA5E9", bar: "#4B5058", bar2: "#0F2A47", btn: "#FFFFFF", bg: "#F4F5F7", rail: "#0F2A47", card: "#FFFFFF", cardInk: "#1C1F23", sub: "#6E7074", line: "#DFE1E4", hot: "#C2410C" },
+  "石墨 + 蓝（原版）": { accent: "#2563EB", bar: "#1F2937", bg: "#F4F6F8", rail: "#E8EBEF", card: "#FFFFFF", cardInk: "#1B2228", sub: "#5B6670", line: "#DDE2E6", hot: "#C2410C" },
+  "石墨 + 纯蓝": { accent: "#1A73E8", bar: "#1F2937", bg: "#F4F6F8", rail: "#E8EBEF", card: "#FFFFFF", cardInk: "#1B2228", sub: "#5B6670", line: "#DDE2E6", hot: "#C2410C" },
+  "石墨 + 亮蓝": { accent: "#1E88E5", bar: "#1F2937", bg: "#F4F6F8", rail: "#E8EBEF", card: "#FFFFFF", cardInk: "#1B2228", sub: "#5B6670", line: "#DDE2E6", hot: "#C2410C" },
+  "石墨 + 偏青蓝": { accent: "#0284C7", bar: "#1F2937", bg: "#F4F6F8", rail: "#E8EBEF", card: "#FFFFFF", cardInk: "#1B2228", sub: "#5B6670", line: "#DDE2E6", hot: "#C2410C" },
+  "石墨 + 深一点的纯蓝": { accent: "#0B6BCB", bar: "#1F2937", bg: "#F4F6F8", rail: "#E8EBEF", card: "#FFFFFF", cardInk: "#1B2228", sub: "#5B6670", line: "#DDE2E6", hot: "#C2410C" },
+  "海军蓝 + 天蓝": { accent: "#0EA5E9", bar: "#0F2A47", bg: "#F2F5F9", rail: "#E4EAF1", card: "#FFFFFF", cardInk: "#13202E", sub: "#56677A", line: "#D7DFE8", hot: "#D9480F" },
+  "全蓝": { accent: "#2563EB", bar: "#1D4ED8", bg: "#F3F6FB", rail: "#E6ECF6", card: "#FFFFFF", cardInk: "#16213A", sub: "#56627A", line: "#D9E1EE", hot: "#C2410C" },
+  "白标题栏 + 蓝": { accent: "#2563EB", bar: "#FFFFFF", bg: "#F1F4F8", rail: "#FFFFFF", card: "#FFFFFF", cardInk: "#18212E", sub: "#5A6676", line: "#DCE2EA", hot: "#C2410C" },
+  "Windows 蓝": { accent: "#0067C0", bar: "#0B3D6E", bg: "#F3F5F8", rail: "#E7ECF2", card: "#FFFFFF", cardInk: "#1A2430", sub: "#596779", line: "#D8DFE7", hot: "#C2410C" },
+  "钢蓝（低饱和）": { accent: "#3B6EA8", bar: "#24384F", bg: "#F2F4F7", rail: "#E5E9EF", card: "#FFFFFF", cardInk: "#1C2531", sub: "#5E6A78", line: "#D9DFE6", hot: "#C2410C" },
+  "靛蓝": { accent: "#4F46E5", bar: "#312E81", bg: "#F5F5FA", rail: "#E9E8F3", card: "#FFFFFF", cardInk: "#1C1B2E", sub: "#5E5D75", line: "#E0DFEC", hot: "#C2410C" },
+};
+for (const p of Object.values(presets)) { p.bar2 ??= p.bar; p.btn ??= p.accent; }
+const win = document.getElementById("win");
+let cur = { ...presets["灰→紫灰标题栏 + 天蓝"] };
+const lum = hex => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const inkOn = hex => lum(hex) > .4 ? "#141414" : "#FFFFFF";
+function apply() {
+  for (const [k] of keys) win.style.setProperty("--" + k, cur[k]);
+  // pick the text colour with the better worst-case contrast across both ends of the gradient
+  const cr = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+  const ends = [lum(cur.bar), lum(cur.bar2)];
+  const worst = l => Math.min(...ends.map(e => cr(e, l)));
+  win.style.setProperty("--barInk", worst(lum("#141414")) >= worst(1) ? "#141414" : "#FFFFFF");
+  win.style.setProperty("--accentInk", inkOn(cur.accent));
+  win.style.setProperty("--btnInk", lum(cur.btn) > .4 ? cur.bar2 === "#FFFFFF" ? "#141414" : "#1C1F23" : "#FFFFFF");
+  const darkRail = lum(cur.rail) < .4;
+  win.style.setProperty("--railInk", darkRail ? "#FFFFFF" : cur.cardInk);
+  win.style.setProperty("--railSub", darkRail ? "rgba(255,255,255,.78)" : cur.sub);
+  win.style.setProperty("--railOn", darkRail ? "rgba(255,255,255,.18)" : `color-mix(in srgb, ${cur.accent} 14%, transparent)`);
+  win.style.setProperty("--field", cur.card);
+  const darkPage = lum(cur.bg) < .2;
+  win.style.setProperty("--pageInk", darkPage ? cur.cardInk : "#1B2228");
+  win.style.setProperty("--pageSub", cur.sub);
+  for (const [k] of keys) document.getElementById("pk-" + k).value = cur[k];
+  document.getElementById("strip").style.cssText = win.style.cssText;
+  document.getElementById("code").textContent = JSON.stringify(cur);
+  document.querySelectorAll(".preset").forEach(b => b.classList.toggle("on", JSON.stringify(presets[b.dataset.name]) === JSON.stringify(cur)));
+}
+document.getElementById("presets").innerHTML = Object.entries(presets).map(([name, p]) =>
+  `<button class="preset" data-name="${name}"><span class="sw"><i style="background:${p.bar}"></i><i style="background:${p.rail}"></i><i style="background:${p.accent}"></i><i style="background:${p.bg}"></i><i style="background:${p.card}"></i></span>${name}</button>`).join("");
+document.getElementById("pickers").innerHTML = keys.map(([k, l]) => `<label>${l}<input type="color" id="pk-${k}"></label>`).join("");
+document.querySelectorAll(".preset").forEach(b => b.onclick = () => { cur = { ...presets[b.dataset.name] }; apply(); });
+for (const [k] of keys) document.getElementById("pk-" + k).oninput = e => { cur[k] = e.target.value.toUpperCase(); apply(); };
+document.querySelectorAll(".strip .opt").forEach(o => o.onclick = () => {
+  document.querySelectorAll(".strip .opt").forEach(x => x.classList.toggle("on", x === o));
+  document.getElementById("mainbar").innerHTML = barHtml(o.dataset.v);
+});
+document.querySelector(".strip .opt").classList.add("on");
+// solid grey up to Calibrate, the colour change happens only between Calibrate and the refresh button, solid purple after
+function placeMid() {
+  const bar = document.querySelector("#mainbar .bar");
+  const b = bar.getBoundingClientRect();
+  const pct = x => (x - b.left) / b.width * 100 + "%";
+  bar.style.setProperty("--g0", pct(bar.querySelector(".bbtn.acc").getBoundingClientRect().right));
+  bar.style.setProperty("--g1", pct(bar.querySelector(".ib").getBoundingClientRect().left));
+}
+new ResizeObserver(placeMid).observe(document.getElementById("win"));
+placeMid();
+document.getElementById("copy").onclick = async () => {
+  const t = document.getElementById("code").textContent;
+  try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNodeContents(document.getElementById("code")); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); }
+  document.getElementById("copy").textContent = "已复制"; setTimeout(() => document.getElementById("copy").textContent = "复制", 1200);
+};
+apply();
+</script>
+</body>
+</html>

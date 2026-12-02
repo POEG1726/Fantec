@@ -4,6 +4,8 @@ namespace Fantec.Contracts;
 
 // Editable document. One instance is "live"; profile slots store ProfileData copies.
 // Ids are stable opaque strings. Percentages are 0-100, temperatures are always °C, times are seconds.
+// Properties with a default use set, not init: the JSON source generator gives a missing init property zero,
+// so a file written before a field existed would lose its default.
 
 public enum SensorKind { Temperature, FanSpeed }
 public enum MixFunction { Max, Min, Average, Sum, Subtract }
@@ -27,57 +29,57 @@ public abstract record Curve
 {
     public required string Id { get; init; }
     public required string Name { get; init; }
-    public CurveUnit Unit { get; init; } = CurveUnit.Percent;
+    public CurveUnit Unit { get; set; } = CurveUnit.Percent;
 }
 
 public sealed record Damping
 {
-    public double HysteresisUp { get; init; } = 2;
-    public double HysteresisDown { get; init; } = 4;
-    public double ResponseUp { get; init; } = 1;
-    public double ResponseDown { get; init; } = 5;
-    public bool IgnoreAtLimits { get; init; } = true;
+    public double HysteresisUp { get; set; } = 2;
+    public double HysteresisDown { get; set; } = 4;
+    public double ResponseUp { get; set; } = 1;
+    public double ResponseDown { get; set; } = 5;
+    public bool IgnoreAtLimits { get; set; } = true;
 }
 
 public sealed record LinearCurve : Curve
 {
     public string? SourceId { get; init; }
-    public double MinTemperature { get; init; } = 30;
-    public double MaxTemperature { get; init; } = 80;
-    public double MinValue { get; init; } = 25;
-    public double MaxValue { get; init; } = 100;
-    public Damping Damping { get; init; } = new();
+    public double MinTemperature { get; set; } = 30;
+    public double MaxTemperature { get; set; } = 80;
+    public double MinValue { get; set; } = 25;
+    public double MaxValue { get; set; } = 100;
+    public Damping Damping { get; set; } = new();
 }
 
 public sealed record GraphCurve : Curve
 {
     public string? SourceId { get; init; }
-    public IReadOnlyList<CurvePoint> Points { get; init; } = [];
-    public double RangeMin { get; init; } = 20;
-    public double RangeMax { get; init; } = 100;
-    public Damping Damping { get; init; } = new();
+    public IReadOnlyList<CurvePoint> Points { get; set; } = [];
+    public double RangeMin { get; set; } = 20;
+    public double RangeMax { get; set; } = 100;
+    public Damping Damping { get; set; } = new();
 }
 
 public sealed record MixCurve : Curve
 {
-    public MixFunction Function { get; init; } = MixFunction.Max;
-    public IReadOnlyList<string> CurveIds { get; init; } = [];
+    public MixFunction Function { get; set; } = MixFunction.Max;
+    public IReadOnlyList<string> CurveIds { get; set; } = [];
 }
 
 public sealed record TriggerCurve : Curve
 {
     public string? SourceId { get; init; }
-    public double IdleTemperature { get; init; } = 45;
-    public double LoadTemperature { get; init; } = 65;
-    public double IdleValue { get; init; } = 30;
-    public double LoadValue { get; init; } = 70;
-    public double ResponseUp { get; init; } = 1;
-    public double ResponseDown { get; init; } = 5;
+    public double IdleTemperature { get; set; } = 45;
+    public double LoadTemperature { get; set; } = 65;
+    public double IdleValue { get; set; } = 30;
+    public double LoadValue { get; set; } = 70;
+    public double ResponseUp { get; set; } = 1;
+    public double ResponseDown { get; set; } = 5;
 }
 
 public sealed record FlatCurve : Curve
 {
-    public double Value { get; init; } = 40;
+    public double Value { get; set; } = 40;
 }
 
 public sealed record SyncCurve : Curve
@@ -90,13 +92,13 @@ public sealed record SyncCurve : Curve
 public sealed record AutoCurve : Curve
 {
     public string? SourceId { get; init; }
-    public double IdleTemperature { get; init; } = 45;
-    public double LoadTemperature { get; init; } = 70;
-    public double MinValue { get; init; } = 25;
-    public double MaxValue { get; init; } = 100;
-    public double Step { get; init; } = 2;
-    public double Deadband { get; init; } = 3;
-    public double ResponseTime { get; init; } = 3;
+    public double IdleTemperature { get; set; } = 45;
+    public double LoadTemperature { get; set; } = 70;
+    public double MinValue { get; set; } = 25;
+    public double MaxValue { get; set; } = 100;
+    public double Step { get; set; } = 2;
+    public double Deadband { get; set; } = 3;
+    public double ResponseTime { get; set; } = 3;
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -112,8 +114,8 @@ public abstract record CustomSensor
 
 public sealed record MixSensor : CustomSensor
 {
-    public MixFunction Function { get; init; } = MixFunction.Max;
-    public IReadOnlyList<string> SourceIds { get; init; } = [];
+    public MixFunction Function { get; set; } = MixFunction.Max;
+    public IReadOnlyList<string> SourceIds { get; set; } = [];
     public bool AllowMissing { get; init; }
 }
 
@@ -127,12 +129,12 @@ public sealed record OffsetSensor : CustomSensor
 public sealed record TimeAverageSensor : CustomSensor
 {
     public string? SourceId { get; init; }
-    public double Seconds { get; init; } = 10;
+    public double Seconds { get; set; } = 10;
 }
 
 public sealed record FileSensor : CustomSensor
 {
-    public string Path { get; init; } = "";
+    public string Path { get; set; } = "";
 }
 
 public sealed record AvoidRegion(double From, double To);
@@ -144,8 +146,8 @@ public sealed record Calibration
     public double StopDuty { get; init; }
     public double MinRpm { get; init; }
     public double MaxRpm { get; init; }
-    public IReadOnlyList<CalibrationPoint> Rising { get; init; } = [];
-    public IReadOnlyList<CalibrationPoint> Falling { get; init; } = [];
+    public IReadOnlyList<CalibrationPoint> Rising { get; set; } = [];
+    public IReadOnlyList<CalibrationPoint> Falling { get; set; } = [];
     public DateTimeOffset When { get; init; }
 }
 
@@ -153,7 +155,7 @@ public sealed record Fan
 {
     public required string Id { get; init; }          // hardware control id
     public required string Name { get; init; }        // nickname; empty = use SystemName
-    public string SystemName { get; init; } = "";     // reported by the hardware, kept up to date by the service
+    public string SystemName { get; set; } = "";     // reported by the hardware, kept up to date by the service
     [JsonIgnore] public string DisplayName => Name.Length > 0 ? Name : SystemName.Length > 0 ? SystemName : Id;
     public FanRole Role { get; init; }
     public bool Enabled { get; init; }                // false = firmware control
@@ -164,21 +166,21 @@ public sealed record Fan
     public double? ManualDuty { get; init; }          // non-null overrides the curve
     public double Offset { get; init; }
     public OffsetMode OffsetMode { get; init; }
-    public double StepUp { get; init; } = 8;          // %/s
-    public double StepDown { get; init; } = 4;
+    public double StepUp { get; set; } = 8;          // %/s
+    public double StepDown { get; set; } = 4;
     public double StartDuty { get; init; }
     public double StopDuty { get; init; }
     public double MinDuty { get; init; }
-    public double MaxDuty { get; init; } = 100;
-    public IReadOnlyList<AvoidRegion> AvoidRegions { get; init; } = [];
+    public double MaxDuty { get; set; } = 100;
+    public IReadOnlyList<AvoidRegion> AvoidRegions { get; set; } = [];
     public Calibration? Calibration { get; init; }
 }
 
 // What a profile slot stores.
 public sealed record ProfileData
 {
-    public IReadOnlyList<Fan> Fans { get; init; } = [];
-    public IReadOnlyList<Curve> Curves { get; init; } = [];
+    public IReadOnlyList<Fan> Fans { get; set; } = [];
+    public IReadOnlyList<Curve> Curves { get; set; } = [];
 }
 
 public sealed record ProfileSlot
@@ -195,7 +197,7 @@ public sealed record CriticalRule(string SensorId, double Temperature, bool Enab
 public sealed record ProfileRule
 {
     public required string Id { get; init; }
-    public bool Enabled { get; init; } = true;
+    public bool Enabled { get; set; } = true;
     public int Priority { get; init; }
     public int SlotIndex { get; init; }
     public string? ProcessName { get; init; }         // e.g. "game.exe"
@@ -209,37 +211,37 @@ public sealed record Settings
 {
     public bool SetupCompleted { get; init; }          // false = show assisted setup on first launch
     public ThemeMode Theme { get; init; }
-    public string AccentColor { get; init; } = "#0B7A75";
+    public string AccentColor { get; set; } = "#0B7A75";
     public TemperatureUnit TemperatureUnit { get; init; }
-    public bool HideUnpaired { get; init; } = true;
-    public bool StartWithWindows { get; init; } = true;
-    public bool StartMinimized { get; init; } = true;
+    public bool HideUnpaired { get; set; } = true;
+    public bool StartWithWindows { get; set; } = true;
+    public bool StartMinimized { get; set; } = true;
     public int StartupDelaySeconds { get; init; }
     public bool McpEnabled { get; init; }
     public bool McpAllowWrites { get; init; }
-    public bool RestoreDraftOnStart { get; init; } = true;
-    public double PumpMinimumDuty { get; init; } = 60;
-    public double CalibrationTemperatureLimit { get; init; } = 85;
-    public IReadOnlyList<string> DisabledSources { get; init; } = [];
-    public bool ExcludeUsbStorage { get; init; } = true;
-    public int StorageIntervalSeconds { get; init; } = 10;
-    public int UpdateIntervalMilliseconds { get; init; } = 1000;   // how often fans are controlled and readings published
-    public IReadOnlyList<string> PinnedSensors { get; init; } = [];
-    public IReadOnlyList<SensorPreference> SensorPreferences { get; init; } = [];
-    public IReadOnlyList<CriticalRule> CriticalRules { get; init; } = [];
-    public IReadOnlyList<ProfileRule> ProfileRules { get; init; } = [];
-    public IReadOnlyList<TrayIconSetting> TrayIcons { get; init; } = [];
+    public bool RestoreDraftOnStart { get; set; } = true;
+    public double PumpMinimumDuty { get; set; } = 60;
+    public double CalibrationTemperatureLimit { get; set; } = 85;
+    public IReadOnlyList<string> DisabledSources { get; set; } = [];
+    public bool ExcludeUsbStorage { get; set; } = true;
+    public int StorageIntervalSeconds { get; set; } = 10;
+    public int UpdateIntervalMilliseconds { get; set; } = 1000;   // how often fans are controlled and readings published
+    public IReadOnlyList<string> PinnedSensors { get; set; } = [];
+    public IReadOnlyList<SensorPreference> SensorPreferences { get; set; } = [];
+    public IReadOnlyList<CriticalRule> CriticalRules { get; set; } = [];
+    public IReadOnlyList<ProfileRule> ProfileRules { get; set; } = [];
+    public IReadOnlyList<TrayIconSetting> TrayIcons { get; set; } = [];
 }
 
 // Full editable state as clients see it.
 public sealed record Document
 {
     public long Revision { get; init; }
-    public IReadOnlyList<Fan> Fans { get; init; } = [];
-    public IReadOnlyList<Curve> Curves { get; init; } = [];
-    public IReadOnlyList<CustomSensor> CustomSensors { get; init; } = [];
-    public Settings Settings { get; init; } = new();
-    public IReadOnlyList<ProfileSlot> Slots { get; init; } = [];
+    public IReadOnlyList<Fan> Fans { get; set; } = [];
+    public IReadOnlyList<Curve> Curves { get; set; } = [];
+    public IReadOnlyList<CustomSensor> CustomSensors { get; set; } = [];
+    public Settings Settings { get; set; } = new();
+    public IReadOnlyList<ProfileSlot> Slots { get; set; } = [];
     public int? ActiveSlot { get; init; }
     public bool HasUnsavedChanges { get; init; }      // differs from the active slot or was never saved
     public DateTimeOffset? LastUnsavedAt { get; init; }   // a kept unsaved state exists (shown as the "Last unsaved" profile)

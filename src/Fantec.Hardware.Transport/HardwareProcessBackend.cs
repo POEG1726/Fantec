@@ -60,6 +60,15 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
     public IReadOnlyList<SensorReading> RefreshSensors() => Read(force: true).Sensors ?? [];
     public IReadOnlyList<SensorReading> ReadSnapshotSensors() => Read(forSnapshot: true).Sensors ?? [];
 
+    public bool SensorsPending
+    {
+        get
+        {
+            lock (_gate)
+                return _lastRead.SensorsPending;
+        }
+    }
+
     public bool SnapshotReadNeeded
     {
         get

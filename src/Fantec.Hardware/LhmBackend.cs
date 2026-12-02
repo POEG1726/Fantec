@@ -10,6 +10,12 @@ namespace Fantec.Hardware;
 internal sealed class LhmBackend : IDisposable
 {
     private readonly Computer _computer = new();
+    // Memory reads every DIMM's SPD over SMBus, about 0.6 s per module (3.6 s with four DDR5 sticks).
+    // It opens on its own thread so the fans and the other sensors are ready first.
+    private readonly Computer _memory = new();
+    private readonly object _memoryGate = new();
+    private bool? _memoryWanted;
+    private int _memoryChanges;
     private readonly LhmPolling _polling;
     private readonly Dictionary<string, IControl> _owned = new(StringComparer.Ordinal);
     private Dictionary<string, ISensor> _controls = new(StringComparer.Ordinal);
@@ -18,6 +24,7 @@ internal sealed class LhmBackend : IDisposable
     {
         _polling = new LhmPolling(clock, polling);
         StorageDevice.ExcludeUsbDevices = polling.ExcludeUsbStorage;
+        _memory.Open();
         ApplyGroups();
         _computer.Open();
     }
@@ -39,7 +46,22 @@ internal sealed class LhmBackend : IDisposable
 
     public HardwareReply Read(bool force = false, bool forSnapshot = false)
     {
-        var parts = Flatten(_computer.Hardware).Where(Include).ToArray();
+        // Skip memory while its thread is opening it, instead of waiting.
+        var memory = Monitor.TryEnter(_memoryGate);
+        try
+        {
+            var hardware = memory ? _computer.Hardware.Concat(_memory.Hardware) : _computer.Hardware;
+            return Read(hardware, force, forSnapshot) with { SensorsPending = !memory || Volatile.Read(ref _memoryChanges) > 0 };
+        }
+        finally
+        {
+            if (memory) Monitor.Exit(_memoryGate);
+        }
+    }
+
+    private HardwareReply Read(IEnumerable<IHardware> hardware, bool force, bool forSnapshot)
+    {
+        var parts = Flatten(hardware).Where(Include).ToArray();
         var active = _owned.Keys.ToArray();
         foreach (var part in parts)
             if (_polling.ShouldUpdate(part.Identifier.ToString(), part.HardwareType == HardwareType.Storage, force, forSnapshot, active))
@@ -111,7 +133,11 @@ internal sealed class LhmBackend : IDisposable
     public void Dispose()
     {
         try { Restore(); }
-        finally { _computer.Close(); }
+        finally
+        {
+            _computer.Close();
+            lock (_memoryGate) _memory.Close();
+        }
     }
 
     private bool Include(IHardware part) => part is not StorageDevice disk ||
@@ -138,9 +164,23 @@ internal sealed class LhmBackend : IDisposable
         _computer.IsCpuEnabled = Enabled("CPU");
         _computer.IsGpuEnabled = Enabled("GPU");
         _computer.IsMotherboardEnabled = Enabled("Motherboard");
-        _computer.IsMemoryEnabled = Enabled("Memory");
         _computer.IsStorageEnabled = Enabled("Storage");
         _computer.IsControllerEnabled = Enabled("Liquid cooling");
+
+        var memory = Enabled("Memory");
+        if (_memoryWanted == memory) return;
+        _memoryWanted = memory;
+        Interlocked.Increment(ref _memoryChanges);
+        Task.Run(() =>
+        {
+            try
+            {
+                // Apply the latest choice: two quick changes may run in either order.
+                lock (_memoryGate) _memory.IsMemoryEnabled = _memoryWanted == true;
+            }
+            catch (Exception) { }      // memory sensors are then missing, the rest keeps working
+            finally { Interlocked.Decrement(ref _memoryChanges); }
+        });
     }
 
     private HardwareReply State(BackendFan[]? fans = null, SensorReading[]? sensors = null)

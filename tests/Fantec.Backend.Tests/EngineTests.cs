@@ -382,6 +382,34 @@ public sealed class EngineTests
         Assert.EndsWith("°C).", warning.Message);
     }
 
+    [Fact]
+    public void MissingSourceKeepsFirmwareWhileSensorsAreStillLoading()
+    {
+        using var f = new Fixture();
+        var backend = new InventorySimulator(f.Backend);
+        var engine = new ControlEngine(backend, f.Directory, f.Backend.CreateDocument(), f.Clock);
+        void Step()
+        {
+            f.Clock.Now = f.Clock.Now.AddSeconds(1);
+            engine.Tick(TimeSpan.FromSeconds(1));
+        }
+        FanReading Rear() => engine.Snapshot.Fans.Single(x => x.Id == "rear");
+        engine.UpsertFan(engine.FindFan("rear") with { Enabled = true, ManualDuty = 65, StepUp = 100 });
+        Step();
+        Assert.Equal(65, backend.GetDuty("rear"));
+
+        backend.SensorsPending = true;
+        engine.UpsertFan(engine.FindFan("rear") with { ManualDuty = null, CurveId = "missing" });
+        Step();
+        Assert.Equal(FanStatus.Firmware, Rear().Status);
+        Assert.Null(backend.GetDuty("rear"));
+
+        backend.SensorsPending = false;
+        Step();
+        Assert.Equal(FanStatus.SensorMissing, Rear().Status);
+        Assert.Equal(100, backend.GetDuty("rear"));
+    }
+
     [Theory]
     [InlineData("curve", FanStatus.Following)]
     [InlineData("manual", FanStatus.Manual)]
@@ -442,6 +470,7 @@ public sealed class EngineTests
         public bool Simulated => true;
         public IReadOnlyList<BackendFan> Detected { get; set; } = backend.Fans;
         public IReadOnlyList<BackendFan> Fans => Detected;
+        public bool SensorsPending { get; set; }
         public IReadOnlyList<SensorReading> ReadSensors() => backend.ReadSensors();
         public double? GetDuty(string fanId) => backend.Fans.Any(fan => fan.Id == fanId) ? backend.GetDuty(fanId) : null;
         public double GetEffectiveDuty(string fanId) => backend.GetEffectiveDuty(fanId);

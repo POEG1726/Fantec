@@ -16,7 +16,8 @@ public sealed record HardwareReply(
     Dictionary<string, double?>? Duties = null,
     Dictionary<string, double>? EffectiveDuties = null,
     string? Error = null,
-    double? OldestNonStorageAgeSeconds = null);
+    double? OldestNonStorageAgeSeconds = null,
+    bool SensorsPending = false);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(HardwareRequest))]

@@ -17,6 +17,8 @@ public interface IControlBackend
     double GetEffectiveDuty(string fanId) => GetActualDuty(fanId) ?? GetDuty(fanId) ?? 40;
     IReadOnlyList<SensorReading> RefreshSensors() => ReadSensors();
     bool SnapshotReadNeeded => false;
+    /// <summary>True while the backend is still loading sensors that open slowly, such as memory after a start.</summary>
+    bool SensorsPending => false;
     IReadOnlyList<SensorReading> ReadSnapshotSensors() => ReadSensors();
     void SetDuty(string fanId, double? duty);
     void Advance(TimeSpan elapsed);

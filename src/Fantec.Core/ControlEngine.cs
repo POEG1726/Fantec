@@ -460,17 +460,26 @@ public sealed class ControlEngine
                 }
                 else value = double.NaN;
 
-                if (!double.IsFinite(value)) { value = 100; status = FanStatus.SensorMissing; }
-                var direct = status is FanStatus.Critical or FanStatus.SensorMissing;
-                var pumpFloor = fan.Role == FanRole.Pump ? doc.Settings.PumpMinimumDuty : 0;
-                var target = direct ? value : Pipeline(fan, state, value, previous, rpm, now, status, pumpFloor);
-                var applied = direct ? target : Math.Clamp(target, Math.Max(0, previous - fan.StepDown * settle),
-                    Math.Min(100, previous + fan.StepUp * settle));
-                applied = Math.Max(applied, pumpFloor);
-                // Resend when the read-back disagrees: a write at boot can be lost while a driver is still starting.
-                var holds = duty == applied && (actual is not { } read || Math.Abs(read - applied) <= 2);
-                var accepted = holds || TrySetDuty(fan, applied);
-                reading = reading with { Duty = accepted ? applied : duty, Target = target, Status = status };
+                if (!double.IsFinite(value) && backend.SensorsPending)
+                {
+                    // Right after a start some sensors (memory) are still loading: keep the BIOS curve until they arrive.
+                    if (duty is null || TrySetDuty(fan, null)) fans.Remove(fan.Id);
+                    else reading = reading with { Duty = duty };
+                }
+                else
+                {
+                    if (!double.IsFinite(value)) { value = 100; status = FanStatus.SensorMissing; }
+                    var direct = status is FanStatus.Critical or FanStatus.SensorMissing;
+                    var pumpFloor = fan.Role == FanRole.Pump ? doc.Settings.PumpMinimumDuty : 0;
+                    var target = direct ? value : Pipeline(fan, state, value, previous, rpm, now, status, pumpFloor);
+                    var applied = direct ? target : Math.Clamp(target, Math.Max(0, previous - fan.StepDown * settle),
+                        Math.Min(100, previous + fan.StepUp * settle));
+                    applied = Math.Max(applied, pumpFloor);
+                    // Resend when the read-back disagrees: a write at boot can be lost while a driver is still starting.
+                    var holds = duty == applied && (actual is not { } read || Math.Abs(read - applied) <= 2);
+                    var accepted = holds || TrySetDuty(fan, applied);
+                    reading = reading with { Duty = accepted ? applied : duty, Target = target, Status = status };
+                }
             }
             visitedFans.Remove(fan.Id);
             fanReadings[fan.Id] = reading;

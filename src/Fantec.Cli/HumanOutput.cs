@@ -139,12 +139,13 @@ internal static class HumanOutput
         text.AppendLine($"BIOS export plan for {plan.TargetId}");
         foreach (var header in plan.Headers)
         {
+            var fan = header.FanId is null ? "" : $"  {header.FanId} ({header.Source ?? "no source"})";
             if (header.Refusal is { } refusal)
             {
-                text.AppendLine($"  {header.HeaderId}  Refused  {refusal}");
+                text.AppendLine($"  {header.HeaderId}{fan}  Refused  {refusal}");
                 continue;
             }
-            text.AppendLine($"  {header.HeaderId}  Maximum fitting error {header.MaxError:0.##} percentage points");
+            text.AppendLine($"  {header.HeaderId}{fan}  Maximum fitting error {header.MaxError:0.##} percentage points");
             foreach (var point in header.Points)
                 text.AppendLine($"    {point.Temperature:0.##} °C  →  {point.Value:0.##}%");
             foreach (var warning in header.Warnings)

@@ -302,7 +302,7 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public Task<IReadOnlyList<BiosTarget>> GetBiosTargetsAsync(CancellationToken ct = default) =>
         CallAsync<IReadOnlyList<BiosTarget>>("getBiosTargets", null, ct);
 
-    public Task<BiosPlan> PlanBiosExportAsync(string targetId, IReadOnlyList<BiosAssignment> assignments, string? baseImageBase64, CancellationToken ct = default) =>
+    public Task<BiosPlan> PlanBiosExportAsync(string targetId, IReadOnlyList<BiosAssignment>? assignments, string? baseImageBase64, CancellationToken ct = default) =>
         CallAsync<BiosPlan>("planBiosExport", new() { TargetId = targetId, Assignments = assignments, BaseImageBase64 = baseImageBase64 }, ct);
 
     public Task ShutdownAsync(CancellationToken ct = default) =>

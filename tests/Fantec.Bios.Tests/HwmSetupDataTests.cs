@@ -316,6 +316,79 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Equal(ErrorCode.Invalid, ex.Code);
     }
 
+    [Fact]
+    public void AutomaticPlanMapsBoardFansToTheirHeaders()
+    {
+        var doc = new Document
+        {
+            Fans =
+            [
+                BoardFan(0, "CPU Fan") with { Name = "Front" },
+                BoardFan(1, "Pump Fan") with { CurveId = null, ManualDuty = 60 },
+                BoardFan(2, "Chipset Fan"),
+                BoardFan(3, "System Fan #1"),
+                BoardFan(4, "System Fan #2") with { CurveId = null },
+                BoardFan(7, "System Fan #5"),
+                BoardFan(9, "EZ-Connect Fan") with { Enabled = false },
+                new Fan { Id = "/gpu-nvidia/0/control/0", Name = "", SystemName = "System Fan #4", Enabled = true, CurveId = "curve" }
+            ],
+            Curves = [Linear]
+        };
+        var plan = HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null);
+        Assert.Equal(["cpu-fan-1", "pump-fan-1", "system-fan-1"], plan.Headers.Select(header => header.HeaderId));
+        Assert.Equal(["/lpc/nct6687dr/0/control/0", "/lpc/nct6687dr/0/control/1", "/lpc/nct6687dr/0/control/3"],
+            plan.Headers.Select(header => header.FanId));
+        Assert.All(plan.Headers, header => Assert.Null(header.Refusal));
+        Assert.All(plan.Headers, header => Assert.Equal("CPU Core", header.Source));
+    }
+
+    [Fact]
+    public void AutomaticPlanTakesTheSourceFromTheCurve()
+    {
+        var graph = new GraphCurve
+        {
+            Id = "graph", Name = "Graph", SourceId = "/amdcpu/0/temperature/2",
+            Points = [new(30, 20), new(60, 50), new(80, 90)]
+        };
+        var system = Linear with { Id = "system", SourceId = "temp.board.system" };
+        var gpu = Linear with { Id = "gpu", SourceId = "/gpu-nvidia/0/temperature/0" };
+        var mixed = new MixCurve { Id = "mixed", Name = "Mixed", Function = MixFunction.Max, CurveIds = ["graph", "system"] };
+        var flat = new FlatCurve { Id = "flat", Name = "Flat", Value = 40 };
+        var doc = new Document
+        {
+            Fans =
+            [
+                BoardFan(0, "CPU Fan") with { CurveId = "graph" },
+                BoardFan(3, "System Fan #1") with { CurveId = "system" },
+                BoardFan(4, "System Fan #2") with { CurveId = "gpu" },
+                BoardFan(5, "System Fan #3") with { CurveId = "mixed" },
+                BoardFan(6, "System Fan #4") with { CurveId = "flat" }
+            ],
+            Curves = [graph, system, gpu, mixed, flat]
+        };
+        SensorReading[] sensors =
+        [
+            new() { Id = "/amdcpu/0/temperature/2", Name = "CPU Core", Group = "CPU" },
+            new() { Id = "/gpu-nvidia/0/temperature/0", Name = "GPU Core", Group = "GPU" }
+        ];
+        var plans = HwmSetupData.Plan(HwmSetupData.TargetId, doc, null, null, sensors).Headers
+            .ToDictionary(header => header.HeaderId);
+        Assert.Null(plans["cpu-fan-1"].Refusal);
+        Assert.Equal("CPU Core", plans["cpu-fan-1"].Source);
+        Assert.Null(plans["system-fan-1"].Refusal);
+        Assert.Equal("System", plans["system-fan-1"].Source);
+        Assert.Contains("GPU Core", plans["system-fan-2"].Refusal);
+        Assert.Contains("no BIOS", plans["system-fan-2"].Refusal);
+        Assert.Contains("different BIOS", plans["system-fan-3"].Refusal);
+        Assert.Null(plans["system-fan-4"].Refusal);
+        Assert.Equal("CPU Core", plans["system-fan-4"].Source);
+    }
+
+    private static Fan BoardFan(int index, string systemName) => new()
+    {
+        Id = $"/lpc/nct6687dr/0/control/{index}", Name = "", SystemName = systemName, Enabled = true, CurveId = "curve"
+    };
+
     private static byte ByteAt(long field, int index) => (byte)(field >> (index * 8));
 
     private static BiosAssignment CpuAssignment() => new("cpu-fan-1", "fan", "CPU Core");

@@ -16,6 +16,13 @@ public static class HwmSetupData
     private const string BoardVersion5A12 = "5.0";
 
     private static readonly HeaderSchema[] Headers = ReadSchema();
+    // The fan names the NCT6687D-R reports on this board, matched to its BIOS headers. PUMP_SYS Fan 1 has no fan.
+    private static readonly Dictionary<string, string> HeaderBySystemName = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CPU Fan"] = "cpu-fan-1", ["Pump Fan"] = "pump-fan-1", ["System Fan #1"] = "system-fan-1",
+        ["System Fan #2"] = "system-fan-2", ["System Fan #3"] = "system-fan-3", ["System Fan #4"] = "system-fan-4",
+        ["EZ-Connect Fan"] = "ez-conn-fan"
+    };
     private static readonly IReadOnlyList<BiosHeader> PublicHeaders =
         Array.AsReadOnly(Headers.Select(header => header.Public).ToArray());
     private static readonly IReadOnlyList<BiosTarget> Targets = Array.AsReadOnly(
@@ -27,7 +34,7 @@ public static class HwmSetupData
 
     public static IReadOnlyList<BiosTarget> GetTargets() => Targets;
 
-    public static BiosPlan Plan(string targetId, Document document, IReadOnlyList<BiosAssignment> assignments,
+    public static BiosPlan Plan(string targetId, Document document, IReadOnlyList<BiosAssignment>? assignments,
         string? baseImageBase64, IReadOnlyList<SensorReading>? sensors = null)
     {
         var target = Targets.FirstOrDefault(candidate => string.Equals(targetId, candidate.Id, StringComparison.OrdinalIgnoreCase))
@@ -49,12 +56,15 @@ public static class HwmSetupData
         }
 
         var patched = baseImage?.ToArray();
-        var plans = new List<BiosHeaderPlan>(assignments.Count);
-        var counts = assignments.GroupBy(a => a.HeaderId, StringComparer.OrdinalIgnoreCase)
+        // A null source is picked from the fan's curve below.
+        var list = assignments?.Select(a => (a.HeaderId, a.FanId, Source: (string?)a.Source)).ToList() ?? Automatic(document);
+        var plans = new List<BiosHeaderPlan>(list.Count);
+        var counts = list.GroupBy(a => a.HeaderId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
-        foreach (var assignment in assignments)
+        foreach (var assignment in list)
         {
             var fan = document.Fans.FirstOrDefault(f => f.Id == assignment.FanId);
+            var source = assignment.Source;
             try
             {
                 if (counts[assignment.HeaderId] > 1)
@@ -65,7 +75,8 @@ public static class HwmSetupData
                     throw new ExportRefusal("Unknown BIOS header.");
                 if (fan is null)
                     throw new ExportRefusal("The assigned fan does not exist.");
-                var plan = PlanHeader(header, document, fan, assignment.Source, baseImage, sensors);
+                source ??= CurveShape.SourceOf(fan, document, sensors) ?? header.Public.Sources[0];
+                var plan = PlanHeader(header, document, fan, source, baseImage, sensors);
                 plans.Add(plan);
                 if (patched is not null)
                     foreach (var change in plan.Changes)
@@ -74,12 +85,24 @@ public static class HwmSetupData
             catch (ExportRefusal refusal)
             {
                 var message = fan is null ? refusal.Message : $"Fan '{fan.DisplayName}'. {refusal.Message}";
-                plans.Add(new BiosHeaderPlan { HeaderId = assignment.HeaderId, Refusal = message });
+                plans.Add(new BiosHeaderPlan
+                {
+                    HeaderId = assignment.HeaderId, FanId = assignment.FanId, Source = source, Refusal = message
+                });
             }
         }
 
         return new BiosPlan(target.Id, plans, patched is null ? null : Convert.ToBase64String(patched));
     }
+
+    // Every controlled board fan with a curve or manual duty goes to the header of the same name, in BIOS order.
+    private static List<(string HeaderId, string FanId, string? Source)> Automatic(Document document) =>
+        document.Fans
+            .Where(fan => fan.Id.StartsWith("/lpc/", StringComparison.Ordinal) && fan.Enabled &&
+                (fan.CurveId is not null || fan.ManualDuty is not null) && HeaderBySystemName.ContainsKey(fan.SystemName))
+            .Select(fan => (HeaderId: HeaderBySystemName[fan.SystemName], FanId: fan.Id, Source: (string?)null))
+            .OrderBy(a => Array.FindIndex(Headers, header => header.Public.Id == a.HeaderId))
+            .ToList();
 
     private static BiosHeaderPlan PlanHeader(HeaderSchema header, Document document, Fan fan, string sourceName,
         byte[]? baseImage, IReadOnlyList<SensorReading>? sensors)
@@ -129,7 +152,7 @@ public static class HwmSetupData
         }
         return new BiosHeaderPlan
         {
-            HeaderId = header.Public.Id, Points = fitted.Points, MaxError = fitted.Overshoot,
+            HeaderId = header.Public.Id, FanId = fan.Id, Source = source.Name, Points = fitted.Points, MaxError = fitted.Overshoot,
             Warnings = warnings, Changes = changes
         };
 

@@ -100,6 +100,8 @@ public sealed record BiosFieldChange(int Offset, int Size, string Name, long? Ol
 public sealed record BiosHeaderPlan
 {
     public required string HeaderId { get; init; }
+    public string? FanId { get; init; }
+    public string? Source { get; init; }               // BIOS temperature source; null when it could not be chosen
     public string? Refusal { get; init; }
     public IReadOnlyList<CurvePoint> Points { get; set; } = [];
     public double MaxError { get; init; }

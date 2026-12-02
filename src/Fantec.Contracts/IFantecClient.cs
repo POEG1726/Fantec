@@ -63,7 +63,8 @@ public interface IFantecClient : IAsyncDisposable
     Task CancelPairingAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<BiosTarget>> GetBiosTargetsAsync(CancellationToken ct = default);
-    Task<BiosPlan> PlanBiosExportAsync(string targetId, IReadOnlyList<BiosAssignment> assignments, string? baseImageBase64, CancellationToken ct = default);
+    /// <param name="assignments">Null maps the board's fans to their headers and picks each source from the fan's curve.</param>
+    Task<BiosPlan> PlanBiosExportAsync(string targetId, IReadOnlyList<BiosAssignment>? assignments, string? baseImageBase64, CancellationToken ct = default);
 
     Task ShutdownAsync(CancellationToken ct = default);
 }

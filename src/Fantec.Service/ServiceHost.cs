@@ -393,7 +393,7 @@ internal sealed class ServiceHost : IDisposable
             "cancelPairing" => WithAction(engine.CancelPairing),
             "getBiosTargets" => Element(HwmSetupData.GetTargets()),
             "planBiosExport" => Element(HwmSetupData.Plan(Required(a.TargetId, "targetId"), engine.Document,
-                Required(a.Assignments, "assignments"), a.BaseImageBase64, engine.RawSensors)),
+                a.Assignments, a.BaseImageBase64, engine.RawSensors)),
             "shutdown" => Element(true),
             _ => throw new FantecException(ErrorCode.NotFound, $"Unknown method '{method}'.")
         };

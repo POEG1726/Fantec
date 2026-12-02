@@ -132,6 +132,33 @@ internal sealed class CurveShape
         }
     }
 
+    // The BIOS source the fan's curve reads, following mixes; null when no sensor is involved (flat curve, manual duty).
+    // Curves that cannot be exported are left for FromFan to refuse.
+    public static string? SourceOf(Fan fan, Document document, IReadOnlyList<SensorReading>? sensors)
+    {
+        var ids = new HashSet<string?>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (fan.ManualDuty is null)
+            Collect(fan.CurveId);
+        var sources = ids.Select(id => BiosSource(id, sensors) ?? throw new ExportRefusal(
+            $"The curve uses '{sensors?.FirstOrDefault(s => s.Id == id)?.Name ?? id ?? "no sensor"}', which has no BIOS temperature source.")).Distinct().ToArray();
+        if (sources.Length > 1)
+            throw new ExportRefusal($"The curve combines sensors with different BIOS sources ({string.Join(", ", sources)}).");
+        return sources.FirstOrDefault();
+
+        void Collect(string? id)
+        {
+            if (id is null || !seen.Add(id))
+                return;
+            switch (document.Curves.FirstOrDefault(c => c.Id == id))
+            {
+                case LinearCurve linear: ids.Add(linear.SourceId); break;
+                case GraphCurve graph: ids.Add(graph.SourceId); break;
+                case MixCurve mix: foreach (var input in mix.CurveIds) Collect(input); break;
+            }
+        }
+    }
+
     private static CurveShape Constant(double value) => FromPoints([new(0, value), new(100, value)]);
 
     internal static CurveShape FromPoints(IEnumerable<CurvePoint> points)

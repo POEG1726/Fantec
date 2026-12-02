@@ -50,7 +50,7 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
                 var waited = Stopwatch.GetElapsedTime(arrived).TotalMilliseconds;
                 if (waited > 250) Log("ui", $"snapshot {s.Sequence} waited {waited:0} ms for the UI thread");
                 Snapshot = s;
-                SnapshotChanged?.Invoke();
+                if (!Hidden) SnapshotChanged?.Invoke();
             });
         };
         Client.EventLogged += e =>
@@ -78,6 +78,7 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
         {
             await RunAsync(async () =>
             {
+                if (Hidden) await Client.SetWindowHiddenAsync(true);
                 var document = await Client.GetDocumentAsync();
                 Snapshot = await Client.GetSnapshotAsync();
                 Document = document;           // a restarted service may count revisions from a lower number
@@ -87,6 +88,21 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
             });
         }
         ConnectionChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// The window stays alive in the background so it reopens at once. While hidden it skips redrawing and the service
+    /// polls sensors at the idle rate; on show the latest snapshot is drawn straight away.
+    /// </summary>
+    public bool Hidden { get; private set; }
+
+    public async Task SetHiddenAsync(bool hidden)
+    {
+        Hidden = hidden;
+        if (!hidden) SnapshotChanged?.Invoke();
+        if (!Connected) return;
+        try { await Client.SetWindowHiddenAsync(hidden); }
+        catch (Exception) { }          // the next connection sends it again
     }
 
     private void Apply(Document document)

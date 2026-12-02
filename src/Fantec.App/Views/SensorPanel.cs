@@ -62,15 +62,27 @@ public sealed partial class SensorPanel : UserControl
         top.Children.Add(header);
         top.Children.Add(_form);
         top.Children.Add(tools);
+        top.Children.Add(Columns());
 
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var scroll = new ScrollViewer { Content = _list, Padding = new(16, 0, 16, 16) };
-        Grid.SetRow(scroll, 1);
-        grid.Children.Add(top);
-        grid.Children.Add(scroll);
-        Content = grid;
+        if (page)
+        {
+            // The page scrolls as a whole: the window's page host holds the scroll viewer.
+            var stack = new StackPanel();
+            stack.Children.Add(top);
+            stack.Children.Add(new Border { Child = _list, Padding = new(16, 0, 16, 16) });
+            Content = stack;
+        }
+        else
+        {
+            var grid = new Grid();
+            grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+            var scroll = new ScrollViewer { Content = _list, Padding = new(16, 0, 16, 16) };
+            Grid.SetRow(scroll, 1);
+            grid.Children.Add(top);
+            grid.Children.Add(scroll);
+            Content = grid;
+        }
 
         _search.TextChanged += (_, _) => Build(true);
         _new.Click += (_, _) => StartEdit(null);
@@ -144,12 +156,11 @@ public sealed partial class SensorPanel : UserControl
 
     private void AddRow(SensorReading sensor)
     {
-        var grid = new Grid { ColumnSpacing = 8, Height = 40 };
-        foreach (var width in new[] { new GridLength(1, GridUnitType.Star), new(60), new(64), new(84), new(32) })
-            grid.ColumnDefinitions.Add(new() { Width = width });
+        var grid = RowGrid();
+        grid.Height = 40;
         var name = new TextBlock { Style = (Style)Application.Current.Resources["BodyText"], Text = _session.SensorName(sensor.Id) };
         var value = new TextBlock { Style = (Style)Application.Current.Resources["StrongText"], HorizontalAlignment = HorizontalAlignment.Right };
-        var range = new TextBlock { Style = (Style)Application.Current.Resources["SubText"], HorizontalAlignment = HorizontalAlignment.Right };
+        var range = new TextBlock { Style = (Style)Application.Current.Resources["StrongText"], HorizontalAlignment = HorizontalAlignment.Right };
         var active = Active(sensor.Id);
         var action = new Button
         {
@@ -173,6 +184,28 @@ public sealed partial class SensorPanel : UserControl
         _list.Children.Add(grid);
         _rows.Add((sensor, name, value, range, action));
         Fill(sensor, value, range);
+    }
+
+    // Name, current value, min / max since reset, action, more.
+    private static Grid RowGrid()
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        foreach (var width in new[] { new GridLength(1, GridUnitType.Star), new(80), new(120), new(84), new(32) })
+            grid.ColumnDefinitions.Add(new() { Width = width });
+        return grid;
+    }
+
+    private static Grid Columns()
+    {
+        var grid = RowGrid();
+        grid.Margin = new(0, 4, 0, -6);
+        foreach (var (text, column) in new[] { ("Current", 1), ("Min / Max", 2) })
+        {
+            var label = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["SubText"], HorizontalAlignment = HorizontalAlignment.Right };
+            Grid.SetColumn(label, column);
+            grid.Children.Add(label);
+        }
+        return grid;
     }
 
     private MenuFlyout Menu(string id)
@@ -211,7 +244,7 @@ public sealed partial class SensorPanel : UserControl
     private void Fill(SensorReading s, TextBlock value, TextBlock range)
     {
         value.Text = _session.Temperature(s.Value);
-        range.Text = $"{_session.TemperatureShort(s.Min)} – {_session.TemperatureShort(s.Max)}";
+        range.Text = $"{_session.TemperatureShort(s.Min)} – {_session.Temperature(s.Max)}";
     }
 
     private async Task ActAsync(string id)

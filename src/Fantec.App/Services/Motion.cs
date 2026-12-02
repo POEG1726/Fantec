@@ -10,8 +10,8 @@ internal static class Motion
     public static void Fade(UIElement element)
     {
         var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
-        ElementCompositionPreview.SetImplicitShowAnimation(element, Opacity(compositor, 0, 1, 150));
-        ElementCompositionPreview.SetImplicitHideAnimation(element, Opacity(compositor, 1, 0, 100));
+        ElementCompositionPreview.SetImplicitShowAnimation(element, Opacity(compositor, 0, 1, 250));
+        ElementCompositionPreview.SetImplicitHideAnimation(element, Opacity(compositor, 1, 0, 150));
     }
 
     /// <summary>For elements inside templates: <c>Loaded="OnFadeLoaded"</c>.</summary>
@@ -25,7 +25,8 @@ internal static class Motion
         var animation = compositor.CreateScalarKeyFrameAnimation();
         animation.Target = "Opacity";
         animation.InsertKeyFrame(0, from);
-        animation.InsertKeyFrame(1, to, compositor.CreateCubicBezierEasingFunction(new(0.2f, 0), new(0, 1)));
+        // A plain ease-out: the old curve reached its end in the first third, so the fade was hard to see.
+        animation.InsertKeyFrame(1, to, compositor.CreateCubicBezierEasingFunction(new(0.25f, 0.1f), new(0.25f, 1)));
         animation.Duration = TimeSpan.FromMilliseconds(milliseconds);
         return animation;
     }

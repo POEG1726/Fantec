@@ -24,10 +24,16 @@ public static class Look
         if (sender is DependencyObject root && Find(root, "Pill") is UIElement pill) pill.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>GotFocus handler for input boxes: removes the clear button (X). It exists only once the box has its template.</summary>
+    /// <summary>
+    /// GotFocus handler for input boxes: removes the clear button (X), which exists only once the box has its template,
+    /// and undoes the select-all a number box does on focus, leaving the caret at the end.
+    /// </summary>
     public static void HideClearButton(object sender, RoutedEventArgs e)
     {
-        if (sender is DependencyObject root && Find(root, "DeleteButton") is { } button) button.MinWidth = button.MaxWidth = 0;
+        if (sender is not DependencyObject root) return;
+        if (Find(root, "DeleteButton") is { } button) button.MinWidth = button.MaxWidth = 0;
+        if (sender is NumberBox && e.OriginalSource is TextBox box)
+            box.DispatcherQueue.TryEnqueue(() => { if (box.SelectionLength == box.Text.Length) box.Select(box.Text.Length, 0); });
     }
 
     /// <summary>

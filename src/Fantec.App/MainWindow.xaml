@@ -163,7 +163,10 @@
             </StackPanel>
 
             <views:HomeView x:Name="Home" Grid.Row="1" />
-            <Border x:Name="SensorsHost" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource CardStyle}" Width="760" HorizontalAlignment="Left" Margin="16,12,16,18" />
+            <!-- The whole page scrolls; the card spans the main area. -->
+            <ScrollViewer x:Name="SensorsHost" Grid.Row="1" Visibility="Collapsed">
+                <Border x:Name="SensorsCard" Style="{StaticResource CardStyle}" Margin="18,14,18,18" />
+            </ScrollViewer>
             <ContentControl x:Name="SettingsHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
 

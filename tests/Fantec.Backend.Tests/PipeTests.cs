@@ -41,6 +41,8 @@ public sealed class PipeTests
                 Assert.Equal(fan.SystemName, liveFan.SystemName);
                 Assert.Equal(fan.SystemName, liveFan.DisplayName);
                 Assert.True((await nextSnapshot.Task.WaitAsync(ct)).Simulated);
+                await client.SetWindowHiddenAsync(true, ct);       // a window kept in the background
+                await client.SetWindowHiddenAsync(false, ct);
 
                 var live = await CliAsync(pipe, ct, "--json", "get-snapshot");
                 Assert.True(live.GetProperty("simulated").GetBoolean());

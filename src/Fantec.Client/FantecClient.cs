@@ -281,6 +281,9 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public Task RefreshSensorsAsync(CancellationToken ct = default) =>
         CallAsync<bool>("refreshSensors", null, ct);
 
+    public Task SetWindowHiddenAsync(bool hidden, CancellationToken ct = default) =>
+        CallAsync<bool>("setWindowHidden", new() { Hidden = hidden }, ct);
+
     public Task StartCalibrationAsync(IReadOnlyList<string> fanIds, CancellationToken ct = default) =>
         CallAsync<bool>("startCalibration", new() { FanIds = fanIds }, ct);
 

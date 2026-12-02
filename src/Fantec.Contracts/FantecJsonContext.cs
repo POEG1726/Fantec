@@ -53,6 +53,7 @@ public sealed record PipeArguments
     public string? Name { get; init; }
     public string? Path { get; init; }
     public bool? Paused { get; init; }
+    public bool? Hidden { get; init; }
     public double? Duty { get; init; }
     public double? Seconds { get; init; }
     public string? FanId { get; init; }

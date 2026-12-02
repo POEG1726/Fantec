@@ -54,6 +54,7 @@ public interface IFantecClient : IAsyncDisposable
     Task OverrideFanAsync(string fanId, double duty, double seconds, CancellationToken ct = default);
     Task ResetMinMaxAsync(CancellationToken ct = default);
     Task RefreshSensorsAsync(CancellationToken ct = default);
+    Task SetWindowHiddenAsync(bool hidden, CancellationToken ct = default);   // a hidden window does not keep sensors at full rate
 
     Task StartCalibrationAsync(IReadOnlyList<string> fanIds, CancellationToken ct = default);
     Task CancelCalibrationAsync(CancellationToken ct = default);

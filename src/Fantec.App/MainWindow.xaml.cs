@@ -48,13 +48,17 @@ public sealed partial class MainWindow : Window
         _sensors.CloseRequested += () => ShowPanel(false);
         PanelHost.Child = _sensors;
         _sensorPage = new SensorPanel(_session, page: true) { Visibility = Visibility.Collapsed };
-        SensorsHost.Child = _sensorPage;
+        SensorsCard.Child = _sensorPage;
         _settings = new SettingsView(_session);
         SettingsHost.Content = _settings;
 
         _session.DocumentChanged += OnDocument;
         _session.SnapshotChanged += OnSnapshot;
-        _session.ConnectionChanged += () => ConnectionBar.IsOpen = !_session.Connected;
+        _session.ConnectionChanged += () =>
+        {
+            ConnectionBar.IsOpen = !_session.Connected;
+            if (_session.Hidden && !_session.Connected) Application.Current.Exit();   // Quit in the tray stopped the service
+        };
         _session.Failed += message => { ErrorBar.Message = message; ErrorBar.IsOpen = true; };
         _session.EventLogged += e =>
         {
@@ -83,6 +87,14 @@ public sealed partial class MainWindow : Window
         Look.BlurOnOutsideClick(Root, () => _page);
         Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
+        // With the installed service, closing hides the window so the tray reopens it at once. Without a service there is nothing to keep it for.
+        AppWindow.Closing += (window, e) =>
+        {
+            if (!ClientFactory.UsesInstalledService || !_session.Connected) return;
+            e.Cancel = true;
+            window.Hide();
+            _ = _session.SetHiddenAsync(true);
+        };
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);
     }
@@ -142,6 +154,11 @@ public sealed partial class MainWindow : Window
 
     public void BringToFront()
     {
+        if (_session.Hidden)
+        {
+            AppWindow.Show();
+            _ = _session.SetHiddenAsync(false);
+        }
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         AppWindow.MoveInZOrderAtTop();
         Activate();

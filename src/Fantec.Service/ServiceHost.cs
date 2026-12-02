@@ -174,7 +174,7 @@ internal sealed class ServiceHost : IDisposable
                     if (backend is HardwareProcessBackend hardware)
                     {
                         var fullRate = engine.AssistedWorkRunning || engine.DiscoveringTachometers ||
-                            sessions.Any(session => session.Kind is ClientKind.Ui or ClientKind.Cli or ClientKind.Mcp);
+                            sessions.Any(session => session.Kind is ClientKind.Cli or ClientKind.Mcp || (session.Kind is ClientKind.Ui && !session.Hidden));
                         hardware.Configure(HardwarePollingPolicy.For(engine.Document, fullRate));
                     }
                     var waiting = snapshotRefresh;
@@ -385,6 +385,7 @@ internal sealed class ServiceHost : IDisposable
                 a.Seconds ?? throw Missing("seconds"))),
             "resetMinMax" => WithAction(engine.ResetMinMax),
             "refreshSensors" => WithAction(engine.InvalidateSensors),
+            "setWindowHidden" => WithAction(() => session.Hidden = a.Hidden ?? throw Missing("hidden")),
             "startCalibration" => StartAssisted(() => engine.StartCalibration(Required(a.FanIds, "fanIds"))),
             "cancelCalibration" => WithAction(engine.CancelCalibration),
             "startPairing" => StartAssisted(() => engine.StartPairing(Required(a.FanIds, "fanIds"))),
@@ -454,6 +455,7 @@ internal sealed class ServiceHost : IDisposable
         public CancellationTokenSource Stop { get; } = CancellationTokenSource.CreateLinkedTokenSource(ct);
         public Channel<Packet> Messages { get; } = Channel.CreateBounded<Packet>(new BoundedChannelOptions(128) { SingleReader = true });
         public ClientKind? Kind { get; set; }
+        public bool Hidden { get; set; }                  // a window kept open in the background
         public Task Completion { get; set; } = Task.CompletedTask;
         public void Send(Packet packet)
         {

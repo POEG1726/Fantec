@@ -29,7 +29,7 @@ internal sealed class ServiceTrace(Action<string> send)
         var summary = TraceText.Arguments(args);
         send($"{kind} {method}{(summary.Length == 0 ? "" : " " + summary)} waited {waited.TotalMilliseconds:0} ms "
             + $"handled {handled.TotalMilliseconds:0} ms{(error is null ? "" : " " + error)}");
-        if (read || error is not null || method is "renameSlot" or "saveSlot" or "addSlot" or "clearSlot"
+        if (read || error is not null || method is "setWindowHidden" or "renameSlot" or "saveSlot" or "addSlot" or "clearSlot"
             or "dismissDraftNotice" or "exportFile" or "resetMinMax" or "refreshSensors") return;
 
         // A request that names a fan follows that fan; any other change follows the fans it turns out to move

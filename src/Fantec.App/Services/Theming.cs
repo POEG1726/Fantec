@@ -49,7 +49,8 @@ public static class Theming
         Set(line, "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed",
             "ComboBoxBorderBrush", "ComboBoxBorderBrushPointerOver", "ComboBoxBorderBrushPressed",
             "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "SliderTrackFill", "SliderTrackFillPointerOver", "SliderTrackFillPressed");
-        Set(Colors.White, "ComboBoxBackground", "TextControlBackground");
+        Set(Colors.White, "ComboBoxBackground", "TextControlBackground", "ComboBoxDropDownBackground");   // drop-downs open in the window: solid, not acrylic
+        Set(line, "ComboBoxDropDownBorderBrush");
         Set(off, "ToggleSwitchStrokeOff", "ToggleSwitchStrokeOffPointerOver", "ToggleSwitchStrokeOffPressed",
             "ToggleSwitchKnobFillOff", "ToggleSwitchKnobFillOffPointerOver", "ToggleSwitchKnobFillOffPressed");
         Set(sky, "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",

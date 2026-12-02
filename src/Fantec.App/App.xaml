@@ -66,6 +66,15 @@
                 <Setter Property="MaxDropDownHeight" Value="240" />
             </Style>
 
+            <!-- Menus open inside the window, where the stock acrylic backdrop is not drawn and leaves them see-through:
+                 a plain white surface with a thin line instead, flat. -->
+            <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+                <Setter Property="SystemBackdrop" Value="{x:Null}" />
+                <Setter Property="Background" Value="{ThemeResource FCard}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource FLine}" />
+                <Setter Property="IsDefaultShadowEnabled" Value="False" />
+            </Style>
+
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource FCard}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource FLine}" />

@@ -172,20 +172,22 @@ public sealed partial class CardGrid : Panel
     }
 
     // The slot is read from the rows of the other cards, which do not change while this card moves, so a resting pointer
-    // cannot flip it between two slots. It takes the nearest column and the row the pointer is in, with rows split halfway
-    // through the gap between them; with equal heights this is the slot nearest the pointer.
+    // cannot flip it between two slots. The column is the one nearest the pointer. The row is the number of rows whose
+    // middle is above the lifted card's top: at lift that is its own row, whatever its height and wherever it was grabbed,
+    // and it moves on once the card's top passes half of the next row. With equal heights this is the nearest slot.
     private int Nearest(Point pointer)
     {
         if (_slots.Length == 0) return _to;
         var width = _slots[0].Width;
         var column = Math.Clamp((int)Math.Round((pointer.X - width / 2) / (width + Spacing)), 0, _columns - 1);
+        var shownTop = pointer.Y - _grab.Y;
         var others = Children.Where(card => card != _dragged).ToList();
         var row = 0;
         double top = 0;
         for (var start = 0; start < others.Count; start += _columns, row++)
         {
             var height = others.Skip(start).Take(_columns).Max(card => card.DesiredSize.Height);
-            if (pointer.Y < top + height + Spacing / 2) break;
+            if (top + height / 2 >= shownTop) break;
             top += height + Spacing;
         }
         return Math.Min(row * _columns + column, others.Count);

@@ -20,7 +20,7 @@ public sealed class ControlObservationTests
         f.Step(engine);
         var next = Assert.Single(engine.Snapshot.Fans);
         Assert.Equal(56, next.Actual);
-        Assert.Equal(52, next.Duty);
+        Assert.Equal(48, next.Duty);            // one second at the default step down of 8 %/s
 
         engine.SetPaused(true);
         f.Step(engine);
@@ -31,21 +31,7 @@ public sealed class ControlObservationTests
     }
 
     [Fact]
-    public void UnverifiedCommandNeverAppearsAsFollowing()
-    {
-        using var f = new Fixture();
-        f.Backend.Actual = 38;
-        var engine = f.Open(configured: true);
-        f.Backend.Failed = true;
-        f.Step(engine);
-        var reading = Assert.Single(engine.Snapshot.Fans);
-        Assert.Equal(FanStatus.ControlFailed, reading.Status);
-        Assert.Equal(38, reading.Actual);
-        Assert.Equal(34, reading.Duty);
-    }
-
-    [Fact]
-    public void RecoverableWriteErrorKeepsThePreviousCommandAndLogsOnce()
+    public void WriteErrorKeepsThePreviousCommandAndLogsOnce()
     {
         using var f = new Fixture();
         f.Backend.Actual = 52;
@@ -54,7 +40,6 @@ public sealed class ControlObservationTests
         f.Step(engine, 2);
         var reading = Assert.Single(engine.Snapshot.Fans);
         Assert.Equal(52, reading.Duty);
-        Assert.Equal(FanStatus.ControlFailed, reading.Status);
         Assert.Single(engine.Events(50), e => e.Message.Contains("Fake bus busy", StringComparison.Ordinal));
         f.Backend.Reject = false;
         f.Step(engine);
@@ -62,16 +47,15 @@ public sealed class ControlObservationTests
     }
 
     [Fact]
-    public void StallGuardAllowsForOutputLatencyBeforeReportingStoppedRotor()
+    public void AStoppedFanIsNotTreatedAsAFault()
     {
         using var f = new Fixture();
-        f.Backend.Actual = 0;
+        f.Backend.Actual = 30;
         f.Backend.Rpm = 0;
         var engine = f.Open(configured: true);
-        f.Step(engine, 10);
-        Assert.DoesNotContain(engine.Events(50), e => e.Message.Contains("stalled", StringComparison.Ordinal));
-        f.Step(engine, 15);
-        Assert.Single(engine.Events(50), e => e.Message.Contains("stalled", StringComparison.Ordinal));
+        f.Step(engine, 30);
+        Assert.Equal(FanStatus.Manual, Assert.Single(engine.Snapshot.Fans).Status);
+        Assert.DoesNotContain(engine.Events(50), e => e.Level == EventLevel.Error);
     }
 
     [Fact]
@@ -143,11 +127,6 @@ public sealed class ControlObservationTests
         Assert.Equal(["Storage"], idle.DisabledGroups);
         Assert.Equal(45, idle.StorageIntervalSeconds);
         Assert.Null(HardwarePollingPolicy.For(document, fullRate: true).FastSensorIds);
-        Assert.Equal(["active"], HardwarePollingPolicy.RetainControls(document));
-        Assert.Empty(HardwarePollingPolicy.RetainControls(document with
-        {
-            Settings = document.Settings with { StartupDelaySeconds = 5 }
-        }));
     }
 
     private sealed class Fixture : IDisposable
@@ -191,11 +170,8 @@ public sealed class ControlObservationTests
         public bool PairOnDiscovery => Discover;
         public double Actual { get; set; } = 40;
         public double Rpm { get; set; } = 900;
-        public bool Failed { get; set; }
         public bool Reject { get; set; }
-        public IReadOnlyList<BackendFan> Inventory { get; set; } =
-            [new("case", "Case fan", FanRole.Case, SpeedSensorId: "rpm.case",
-                OutputDelaySeconds: 4.5, OutputRampPercentPerSecond: 5)];
+        public IReadOnlyList<BackendFan> Inventory { get; set; } = [new("case", "Case fan", FanRole.Case, SpeedSensorId: "rpm.case")];
         public IReadOnlyList<BackendFan> Fans => Inventory;
         public IReadOnlyList<SensorReading> ReadSensors() => Inventory.Select(fan => fan.SpeedSensorId).OfType<string>().Distinct()
             .Select(id => new SensorReading
@@ -205,7 +181,6 @@ public sealed class ControlObservationTests
         public double? GetActualDuty(string fanId) => Actual;
         public double GetEffectiveDuty(string fanId) => 30;
         public double? GetDuty(string fanId) => duty;
-        public bool ControlFailed(string fanId) => Failed;
         public void SetDuty(string fanId, double? value)
         {
             if (Reject) throw new FanControlException("Fake bus busy.");

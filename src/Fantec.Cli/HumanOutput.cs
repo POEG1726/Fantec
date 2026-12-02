@@ -113,9 +113,7 @@ internal static class HumanOutput
         text.AppendLine($"Custom sensors ({document.CustomSensors.Count})");
         foreach (var sensor in document.CustomSensors)
             text.AppendLine($"  {sensor.Name,-24} {sensor.Id}");
-        text.Append($"\nMCP {(document.Settings.McpEnabled ? "enabled" : "disabled")}  "
-            + $"writes {(document.Settings.McpAllowWrites ? "enabled" : "disabled")}");
-        return text.ToString();
+        return text.ToString().TrimEnd();
     }
 
     private static string HistoryText(History history)
@@ -153,7 +151,6 @@ internal static class HumanOutput
         foreach (var target in targets)
         {
             text.AppendLine($"{target.DisplayName}  ({target.Id})");
-            if (!target.WriteAvailable) text.AppendLine($"  Write unavailable  {target.WriteUnavailableReason}");
             foreach (var header in target.Headers)
                 text.AppendLine($"  {header.Name,-14} {header.Id,-12} {string.Join(", ", header.Sources)}");
         }

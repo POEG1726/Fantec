@@ -18,7 +18,6 @@ internal sealed class ServiceHost : IDisposable
     private readonly object gate = new();
     private readonly ServiceOptions options;
     private readonly CancellationTokenSource lifetime = new();
-    private readonly TaskCompletionSource<Exception> externalFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<Session> sessions = [];
     private readonly FileStream lease;
     private readonly IControlBackend backend;
@@ -36,7 +35,7 @@ internal sealed class ServiceHost : IDisposable
         this.options = options;
         this.startup = startup;
         this.requestWindowsStop = requestWindowsStop;
-        security = MakeSecurity(options.UserSid);
+        security = MakeSecurity();
         Directory.CreateDirectory(options.DataDirectory);
         lease = new FileStream(Path.Combine(options.DataDirectory, "service.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         IControlBackend? created = null;
@@ -46,8 +45,7 @@ internal sealed class ServiceHost : IDisposable
             if (options.Hardware)
             {
                 var document = DocumentStore.ReadStartupDocument(options.DataDirectory) ?? new Document();
-                created = HardwareProcessBackend.Start(true, options.DataDirectory, HardwarePollingPolicy.For(document, fullRate: true),
-                    HardwarePollingPolicy.RetainControls(document), clock);
+                created = HardwareProcessBackend.Start(HardwarePollingPolicy.For(document, fullRate: true));
             }
             else created = simulationBackend ?? new SimulatorBackend(clock);
             backend = created;
@@ -62,19 +60,18 @@ internal sealed class ServiceHost : IDisposable
             engine.SnapshotReceived += snapshot => Broadcast("snapshot", snapshot);
             engine.EventLogged += entry => Broadcast("eventLogged", entry);
         }
-        catch (Exception error)
+        catch
         {
-            try { created?.Restore(); }
-            catch (Exception cleanupError) { ServiceErrorLog.Write(options.DataDirectory, cleanupError); }
-            try { (created as IDisposable)?.Dispose(); }
-            catch (Exception cleanupError) { ServiceErrorLog.Write(options.DataDirectory, cleanupError); }
+            try
+            {
+                created?.Restore();
+                (created as IDisposable)?.Dispose();
+            }
             finally
             {
                 lease.Dispose();
                 lifetime.Dispose();
             }
-            if (error is HardwareHostException)
-                new EventJournal(options.DataDirectory).Add(new EventEntry(DateTimeOffset.UtcNow, EventLevel.Error, error.Message, null));
             throw;
         }
     }
@@ -86,22 +83,17 @@ internal sealed class ServiceHost : IDisposable
         return processes.Length > 0;
     }
 
-    private static PipeSecurity MakeSecurity(SecurityIdentifier? user)
+    // Administrators, SYSTEM, the service account and any signed-in user (local or remote) can use the pipe.
+    private static PipeSecurity MakeSecurity()
     {
         using var identity = WindowsIdentity.GetCurrent();
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(true, false);
-        var network = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
-        security.AddAccessRule(new PipeAccessRule(network, PipeAccessRights.FullControl, AccessControlType.Deny));
-        var sids = new HashSet<SecurityIdentifier>
-        {
-            identity.User ?? throw new InvalidOperationException("The service account has no SID."),
-            new(WellKnownSidType.LocalSystemSid, null),
-            new(WellKnownSidType.BuiltinAdministratorsSid, null)
-        };
-        foreach (var sid in sids) security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));
-        if (user is not null && !sids.Contains(user))
-            security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite | PipeAccessRights.ReadPermissions, AccessControlType.Allow));
+        SecurityIdentifier[] owners = [identity.User!, new(WellKnownSidType.LocalSystemSid, null), new(WellKnownSidType.BuiltinAdministratorsSid, null)];
+        foreach (var sid in owners)
+            security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+            PipeAccessRights.ReadWrite, AccessControlType.Allow));
         return security;
     }
 
@@ -110,14 +102,8 @@ internal sealed class ServiceHost : IDisposable
         var reconcile = startup?.RunInBackground();
         var ticks = TickAsync();
         var accept = AcceptAsync();
-        var signal = externalFailure.Task;
         Exception? failure = null;
-        try
-        {
-            var completed = await Task.WhenAny(ticks, accept, signal).ConfigureAwait(false);
-            if (completed == signal) throw await signal.ConfigureAwait(false);
-            await completed.ConfigureAwait(false);
-        }
+        try { await await Task.WhenAny(ticks, accept).ConfigureAwait(false); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) { failure = ex; }
 
@@ -125,17 +111,12 @@ internal sealed class ServiceHost : IDisposable
         try { await Task.WhenAll(ticks, accept).ConfigureAwait(false); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) { failure ??= ex; }
-        if (signal.IsCompletedSuccessfully) failure ??= signal.Result;
 
         try { EmergencyRestore(); }
         catch (Exception ex)
         {
             if (failure is not null) ServiceErrorLog.Write(options.DataDirectory, ex);
             failure ??= ex;
-        }
-        if (failure is HardwareHostException hardware)
-        {
-            lock (gate) engine.Log(EventLevel.Error, hardware.Message);
         }
 
         Task[] connections;
@@ -151,11 +132,7 @@ internal sealed class ServiceHost : IDisposable
 
     public void SetSuspended(bool value)
     {
-        lock (gate)
-        {
-            try { engine.SetSuspended(value); }
-            catch (Exception ex) { externalFailure.TrySetResult(ex); }
-        }
+        lock (gate) engine.SetSuspended(value);
     }
 
     public void EmergencyRestore()
@@ -185,7 +162,8 @@ internal sealed class ServiceHost : IDisposable
             lock (gate)
             {
                 var delta = time.GetElapsedTime(last, now).TotalSeconds * options.Speed;
-                if (engine.AssistedWorkRunning || delta >= 0.95)
+                engine.SnapshotInterval = TimeSpan.FromSeconds(sessions.Any(session => session.Kind == ClientKind.Ui) ? 0.5 : 1);
+                if (engine.AssistedWorkRunning || delta >= engine.SnapshotInterval.TotalSeconds - 0.05)
                 {
                     last = now;
                     if (backend is HardwareProcessBackend hardware)
@@ -241,7 +219,6 @@ internal sealed class ServiceHost : IDisposable
         {
             while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
-                if (line.Length > 4_194_304) break;
                 PipeRequest? request;
                 try { request = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeRequest>()); }
                 catch (JsonException) { break; }
@@ -296,7 +273,7 @@ internal sealed class ServiceHost : IDisposable
         if (sessions.Count == 0) return;
         var push = new Packet(new PipeMessage(Event: name, Data: FantecJsonContext.Element(data)));
         foreach (var session in sessions)
-            if (session.Kind is not null && (session.Kind != ClientKind.Mcp || engine.Document.Settings.McpEnabled)) session.Send(push);
+            if (session.Kind is not null) session.Send(push);
     }
 
     private Packet? Handle(Session session, PipeRequest request, out Task<SnapshotRead>? refresh, SnapshotRead? sample = null)
@@ -312,7 +289,6 @@ internal sealed class ServiceHost : IDisposable
                 session.Kind = kind;
                 return Reply(request, true);
             }
-            Authorize(session.Kind.Value, request.Method);
             if (sample is null && (request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh ||
                 request.Method == "getTelemetry" && engine.NeedsTelemetry))
             {
@@ -322,11 +298,6 @@ internal sealed class ServiceHost : IDisposable
             }
             var result = Dispatch(session, request.Method, args, sample);
             return new Packet(new PipeMessage(request.Id, result), request.Method == "shutdown");
-        }
-        catch (HardwareHostException ex)
-        {
-            externalFailure.TrySetResult(ex);
-            return Error(request, ErrorCode.Internal, ex.Message);
         }
         catch (FanControlException ex)
         {
@@ -343,25 +314,6 @@ internal sealed class ServiceHost : IDisposable
         {
             engine.Log(EventLevel.Error, $"Operation '{request.Method}' failed. {ex.Message}");
             return Error(request, ErrorCode.Internal, "The service could not complete this operation.");
-        }
-    }
-
-    private void Authorize(ClientKind kind, string method)
-    {
-        if (kind != ClientKind.Mcp) return;
-        if (!engine.Document.Settings.McpEnabled)
-            throw new FantecException(ErrorCode.McpDisabled, "MCP is disabled in Fantec Settings.");
-        switch (method)
-        {
-            case "getDocument" or "getSnapshot" or "getTelemetry" or "getHistory" or "getEvents" or "evaluateCurve"
-                or "getBiosTargets" or "planBiosExport":
-                return;
-            case "updateSettings" or "shutdown" or "exportFile" or "importFile" or "importFanControl":
-                throw new FantecException(ErrorCode.Unsupported, "This operation is unavailable over MCP.");
-            default:
-                if (!engine.Document.Settings.McpAllowWrites)
-                    throw new FantecException(ErrorCode.WritesDisabled, "MCP writes are disabled in Fantec Settings.");
-                break;
         }
     }
 

@@ -1,7 +1,7 @@
 namespace Fantec.Contracts;
 
 public enum ClientKind { Ui, Tray, Cli, Mcp }
-public enum ErrorCode { NotConnected, NotFound, Invalid, Conflict, McpDisabled, WritesDisabled, Busy, Unsupported, Internal }
+public enum ErrorCode { NotConnected, NotFound, Invalid, Conflict, Busy, Unsupported, Internal }
 
 public sealed class FantecException(ErrorCode code, string message) : Exception(message)
 {

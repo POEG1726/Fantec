@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly SensorPanel _sensors;
     private readonly SettingsView _settings;
     private bool _setupShown, _trayChecked;
+    private string _slotKey = "";
 
     public MainWindow(IFantecClient client)
     {
@@ -104,7 +105,10 @@ public sealed partial class MainWindow : Window
                 Index = s.Index, Name = s.Name + (active && d.HasUnsavedChanges ? " •" : ""), Status = status, HasData = s.HasData, Active = active,
             });
         }
-        SlotList.ItemsSource = rows;
+        // New rows rebuild every slot template, so replace them only when something shown changed.
+        var slotKey = string.Join('|', rows.Select(r => $"{r.Index}/{r.Name}/{r.Status}/{r.HasData}/{r.Active}"));
+        if (slotKey != _slotKey) SlotList.ItemsSource = rows;
+        _slotKey = slotKey;
         AddSlotButton.Visibility = d.Slots.Count < 10 ? Visibility.Visible : Visibility.Collapsed;
         DraftBar.IsOpen = d.RestoredDraft;
         OnSnapshot();
@@ -156,7 +160,8 @@ public sealed partial class MainWindow : Window
 
     private void ShowPanel(bool show, string? curveId = null)
     {
-        PanelHost.Visibility = Scrim.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // The panel itself is collapsed too, so it skips its per-second and per-edit rebuilds while hidden.
+        PanelHost.Visibility = Scrim.Visibility = _sensors.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
         if (curveId is null) _sensors.Browse(); else _sensors.PickFor(curveId);
     }
@@ -168,7 +173,7 @@ public sealed partial class MainWindow : Window
             b.Background = b == button ? Theming.Brush(Root, "FWash") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var home = button == HomeButton;
         Home.Visibility = HomeActions.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
-        SettingsHost.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        SettingsHost.Visibility = _settings.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
         PageTitle.Text = home ? "Home" : "Settings";
         if (!home) _settings.Refresh();
     }

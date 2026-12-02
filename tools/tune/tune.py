@@ -71,7 +71,7 @@ class Rig:
             for name, value in hits:
                 if value is not None and value >= limit["max"]:
                     raise TooHot(f"{name} reached {value:.1f} (limit {limit['max']})")
-        bad = [g for g, f in row["fans"].items() if f["status"] in ("ControlFailed", "SensorMissing", "Critical")]
+        bad = [g for g, f in row["fans"].items() if f["status"] in ("SensorMissing", "Critical")]
         if bad:
             raise Abort("not following: " + ", ".join(bad))
         return row

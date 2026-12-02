@@ -165,7 +165,7 @@ public sealed record Fan
     public double Offset { get; init; }
     public OffsetMode OffsetMode { get; init; }
     public double StepUp { get; init; } = 8;          // %/s
-    public double StepDown { get; init; } = 4;
+    public double StepDown { get; init; } = 8;
     public double StartDuty { get; init; }
     public double StopDuty { get; init; }
     public double MinDuty { get; init; }
@@ -215,11 +215,8 @@ public sealed record Settings
     public bool StartWithWindows { get; init; }
     public bool StartMinimized { get; init; } = true;
     public int StartupDelaySeconds { get; init; }
-    public bool McpEnabled { get; init; }
-    public bool McpAllowWrites { get; init; }
     public bool RestoreDraftOnStart { get; init; } = true;
     public double PumpMinimumDuty { get; init; } = 60;
-    public double CalibrationTemperatureLimit { get; init; } = 85;
     public IReadOnlyList<string> DisabledSources { get; init; } = [];
     public bool ExcludeUsbStorage { get; init; } = true;
     public int StorageIntervalSeconds { get; init; } = 10;

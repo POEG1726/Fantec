@@ -18,6 +18,7 @@ public static partial class Native
 public static class Theming
 {
     private static string _accent = "";
+    private static ElementTheme? _caption;
 
     public static Brush Brush(FrameworkElement element, string key)
     {
@@ -38,6 +39,8 @@ public static class Theming
 
     public static void ApplyCaption(AppWindow window, ElementTheme theme)
     {
+        if (_caption == theme) return;          // these setters take several ms; every edit calls Apply
+        _caption = theme;
         window.TitleBar.ButtonBackgroundColor = Colors.Transparent;
         window.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         window.TitleBar.ButtonForegroundColor = theme == ElementTheme.Dark ? Colors.White : Colors.Black;

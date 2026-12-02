@@ -14,7 +14,7 @@ foreach ($name in @('Get-ServiceRegistrationArguments', 'Add-NativeMethods')) {
     . ([scriptblock]::Create($definition.Extent.Text))
 }
 
-$image = '"C:\Program Files\Fantec\Fantec.Service.exe" --service --hardware --user-sid S-1-5-4'
+$image = '"C:\Program Files\Fantec\Fantec.Service.exe" --service --hardware'
 $create = @(Get-ServiceRegistrationArguments $false $image)
 $startIndex = [Array]::IndexOf($create, 'start=')
 if ($create[0] -ne 'create' -or $startIndex -lt 0 -or $create[$startIndex + 1] -ne 'demand' -or $image -notin $create) {

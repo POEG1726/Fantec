@@ -55,21 +55,12 @@ public sealed class PipeTests
                 var exported = Path.Combine(data, "export.json");
                 await CliAsync(pipe, ct, "--json", "export-file", exported);
                 Assert.True(File.Exists(exported));
-                await VerifyInteractiveAclAndAnonymousImpersonationAsync(pipe, data, exported, ct);
+                await VerifyAclAndAnonymousImpersonationAsync(pipe, data, exported, ct);
                 await CliAsync(pipe, ct, "--json", "-c", exported);
                 await CliAsync(pipe, ct, "--json", "-r");
 
-                using (var disabled = Child.Start("Fantec.Cli", "fantec", ["--pipe", pipe, "mcp"]))
-                {
-                    var denied = await RpcAsync(disabled, Initialize, ct);
-                    Assert.Contains("McpDisabled", denied.GetProperty("error").GetProperty("message").GetString());
-                }
-                await client.UpdateSettingsAsync(doc.Settings with { McpEnabled = true }, ct);
-
                 await using var directMcp = new FantecClient(ClientKind.Mcp, pipe);
                 Assert.NotEmpty((await directMcp.GetTelemetryAsync(ct)).Readings);
-                var writeDenied = await Assert.ThrowsAsync<FantecException>(() => directMcp.StartCalibrationAsync(["rear"], ct));
-                Assert.Equal(ErrorCode.WritesDisabled, writeDenied.Code);
 
                 using (var mcp = Child.Start("Fantec.Cli", "fantec", ["--pipe", pipe, "mcp"]))
                 {
@@ -92,15 +83,8 @@ public sealed class PipeTests
                     Assert.True(read.GetProperty("result").GetProperty("structuredContent").GetProperty("simulated").GetBoolean());
                     var power = await RpcAsync(mcp, Tool(7, "getTelemetry", "{}"), ct);
                     Assert.NotEmpty(power.GetProperty("result").GetProperty("structuredContent").GetProperty("readings").EnumerateArray());
-                    var blocked = await RpcAsync(mcp, Tool(4, "boost", """{"duty":80,"seconds":20}"""), ct);
-                    Assert.True(blocked.GetProperty("result").GetProperty("isError").GetBoolean());
-                    Assert.Contains("WritesDisabled", blocked.GetRawText());
-                    await client.UpdateSettingsAsync(doc.Settings with { McpEnabled = true, McpAllowWrites = true }, ct);
-                    var allowed = await RpcAsync(mcp, Tool(5, "boost", """{"duty":80,"seconds":20}"""), ct);
-                    Assert.False(allowed.GetProperty("result").TryGetProperty("isError", out var error) && error.GetBoolean());
-                    await client.UpdateSettingsAsync(doc.Settings with { McpEnabled = false }, ct);
-                    var again = await RpcAsync(mcp, Tool(6, "getTelemetry", "{}"), ct);
-                    Assert.Contains("McpDisabled", again.GetProperty("error").GetProperty("message").GetString());
+                    var boost = await RpcAsync(mcp, Tool(5, "boost", """{"duty":80,"seconds":20}"""), ct);
+                    Assert.False(boost.GetProperty("result").TryGetProperty("isError", out var error) && error.GetBoolean());
                 }
 
                 var saved = await client.SaveSlotAsync(0, ct);
@@ -151,17 +135,18 @@ public sealed class PipeTests
         finally { Directory.Delete(data, recursive: true); }
     }
 
-    private static async Task VerifyInteractiveAclAndAnonymousImpersonationAsync(string pipe, string data, string exported,
+    private static async Task VerifyAclAndAnonymousImpersonationAsync(string pipe, string data, string exported,
         CancellationToken ct)
     {
-        var interactive = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
         var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         using (var inspector = new NamedPipeClientStream(".", pipe, PipeDirection.InOut,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Identification))
         {
             await inspector.ConnectAsync(ct);
             var rules = inspector.GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier));
-            Assert.Contains(rules.OfType<PipeAccessRule>(), rule => rule.IdentityReference.Equals(interactive)
+            Assert.DoesNotContain(rules.OfType<PipeAccessRule>(), rule => rule.AccessControlType == AccessControlType.Deny);
+            Assert.Contains(rules.OfType<PipeAccessRule>(), rule => rule.IdentityReference.Equals(users)
                 && rule.AccessControlType == AccessControlType.Allow
                 && (rule.PipeAccessRights & PipeAccessRights.ReadWrite) == PipeAccessRights.ReadWrite
                 && (rule.PipeAccessRights & PipeAccessRights.ChangePermissions) == 0);
@@ -196,7 +181,7 @@ public sealed class PipeTests
     }
 
     private static Child StartService(string pipe, string data) => Child.Start("Fantec.Service", "Fantec.Service",
-        ["--simulate", "--demo", "--data-dir", data, "--pipe", pipe, "--fast", "4", "--user-sid", "S-1-5-4"]);
+        ["--simulate", "--demo", "--data-dir", data, "--pipe", pipe, "--fast", "4"]);
 
     private static async Task<JsonElement> CliAsync(string pipe, CancellationToken ct, params string[] args)
     {

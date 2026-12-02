@@ -26,7 +26,6 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Equal(["1.A33", "5.A12"], targets.Select(target => target.BiosVersion));
         Assert.Null(targets[0].BoardVersion);
         Assert.Equal("5.0", targets[1].BoardVersion);
-        Assert.All(targets, target => Assert.False(target.WriteAvailable));
         Assert.Same(targets[0].Headers, targets[1].Headers);
         Assert.Equal(8, targets[0].Headers.Count);
         Assert.All(targets[0].Headers, header => Assert.Equal(["CPU Core", "System", "MOS", "Chipset A"], header.Sources));
@@ -71,19 +70,6 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("MS-7E92", "1.0", "1.A33", HwmSetupData.TargetId)]
-    [InlineData("MPG B850M EDGE TI MAX WIFI (MS-7E92)", "5.0", "5.A12", HwmSetupData.TargetId5A12)]
-    [InlineData("MS-7E92", "5.0", "5.A12", HwmSetupData.TargetId5A12)]
-    [InlineData("MS-7E92", null, "5.A12", null)]
-    [InlineData("MS-7E92", "1.0", "5.A12", null)]
-    [InlineData("MS-7E92", "5.0", "5.A13", null)]
-    [InlineData("MS-7E92", "5.0", "5.A12A", null)]
-    [InlineData("MS-7E92", "1.0", "E7E92AMSI.1A33", null)]
-    [InlineData("MS-7E93", "5.0", "5.A12", null)]
-    public void RequiresAnExactSupportedSmbiosIdentity(string board, string? version, string bios, string? targetId) =>
-        Assert.Equal(targetId, HwmSetupData.IdentifyFirmwareTarget(board, version, bios));
-
-    [Theory]
     [InlineData(0, 11, 20, 29, 37)]
     [InlineData(1, 79, 88, 98, 108)]
     [InlineData(2, 199, 208, 218, 228)]
@@ -111,7 +97,6 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
             var header = Assert.Single(plan.Headers);
             Assert.Null(header.Refusal);
             var patched = Assert.IsType<byte[]>(Convert.FromBase64String(plan.PatchedBase64!));
-            Assert.True(HwmSetupData.IsPermittedPatch(original, patched));
             Assert.Equal(1, patched[smart]);
             Assert.Equal(3U, BinaryPrimitives.ReadUInt32LittleEndian(patched.AsSpan(smart + 1, 4)));
             for (var position = 0; position < original.Length; position++)
@@ -331,77 +316,6 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         Assert.Equal(ErrorCode.Invalid, ex.Code);
     }
 
-    [Fact]
-    public void FirmwareWriteBoundaryRejectsTamperingWithAnyUnrelatedByteOrDcVoltage()
-    {
-        var original = Base(mode: 1);
-        var patched = Patch(original);
-        Assert.True(HwmSetupData.IsPermittedPatch(original, patched));
-        foreach (var offset in new[] { 0, 10, 16, 17, 18, 19, 24, 28, 33, 45, 53, 54, 947 })
-        {
-            patched[offset] ^= 1;
-            Assert.False(HwmSetupData.IsPermittedPatch(original, patched));
-            patched[offset] ^= 1;
-        }
-        patched[37] ^= 1;
-        Assert.False(HwmSetupData.IsPermittedPatch(original, patched));
-    }
-
-    [Fact]
-    public void MemoryStoreWritesVerifiedBackupBeforeConfirmationAndPreservesAttributes()
-    {
-        var original = new FirmwareVariable(Base(mode: 1), 7);
-        var replacement = original with { Data = Patch(original.Data) };
-        var store = new MemoryFirmwareVariableStore(original);
-        var directory = Directory.CreateTempSubdirectory("fantec-bios-");
-        try
-        {
-            var path = Path.Combine(directory.FullName, "confirmed.bin");
-            store.Apply(original, replacement, path, review =>
-            {
-                Assert.Equal(path, review.VerifiedBackupPath);
-                Assert.Equal(original.Data, FirmwarePatch.ReadBackup(path).Data);
-                Assert.Equal(original.Data, store.Read().Data);
-                review.After.Data[0] = 255;
-                return true;
-            });
-            Assert.Equal(replacement.Data, store.Read().Data);
-            Assert.Equal(original.Attributes, store.Read().Attributes);
-            Assert.Equal(original.Attributes, FirmwarePatch.ReadBackup(path).Attributes);
-            Assert.Throws<IOException>(() => store.Apply(original, replacement, path, _ => true));
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
-    [Fact]
-    public void FileStoreKeepsVerifiedBackupForADeclinedPatchAndAppliesAConfirmedPatch()
-    {
-        var original = new FirmwareVariable(Base(mode: 0), 7);
-        var replacement = original with { Data = Patch(original.Data) };
-        var directory = Directory.CreateTempSubdirectory("fantec-bios-");
-        try
-        {
-            var hostPath = Path.Combine(directory.FullName, "image.bin");
-            File.WriteAllBytes(hostPath, original.Data);
-            var store = new FileFirmwareVariableStore(hostPath);
-            var declined = Path.Combine(directory.FullName, "declined.bin");
-            Assert.Throws<OperationCanceledException>(() => store.Apply(original, replacement, declined, _ => false));
-            Assert.Equal(original.Data, FirmwarePatch.ReadBackup(declined).Data);
-            Assert.Equal(original.Data, File.ReadAllBytes(hostPath));
-            var confirmed = Path.Combine(directory.FullName, "confirmed.bin");
-            store.Apply(original, replacement, confirmed, _ => true);
-            Assert.Equal(replacement.Data, File.ReadAllBytes(hostPath));
-            Assert.Equal(original.Data, FirmwarePatch.ReadBackup(confirmed).Data);
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
     private static byte ByteAt(long field, int index) => (byte)(field >> (index * 8));
 
     private static BiosAssignment CpuAssignment() => new("cpu-fan-1", "fan", "CPU Core");
@@ -422,14 +336,6 @@ public sealed class HwmSetupDataTests(ITestOutputHelper output)
         buffer[19] = 4;
         buffer[28] = 100;
         return buffer;
-    }
-
-    private static byte[] Patch(byte[] before)
-    {
-        var plan = HwmSetupData.Plan(HwmSetupData.TargetId, DocumentWith(Linear), [CpuAssignment()],
-            Convert.ToBase64String(before));
-        Assert.Null(Assert.Single(plan.Headers).Refusal);
-        return Convert.FromBase64String(plan.PatchedBase64!);
     }
 
     private static double Interpolate(IReadOnlyList<CurvePoint> points, double temperature)

@@ -20,7 +20,7 @@ public sealed partial class HomeView : UserControl
     private readonly Dictionary<string, FanRow> _rows = [];
     private string? _selectedId;
     private string? _pendingSelect;
-    private Curve? _parametersFor;
+    private string? _parametersFor;          // the curve the parameter panel shows, as JSON
     private bool _hiddenOpen;
 
     public HomeView()
@@ -136,8 +136,11 @@ public sealed partial class HomeView : UserControl
             var input = _session.Snapshot.Curves.FirstOrDefault(c => c.Id == curve.Id)?.Input;
             Editor.Show(curve, [], input, MaxValue(curve), t => _session.Temperature(t));
         }
-        if (!ReferenceEquals(_parametersFor, curve)) BuildParameters(curve);
+        // Every document arrives as new objects, so compare content. Rebuilding on each change made the window stutter.
+        if (_parametersFor != Key(curve)) BuildParameters(curve);
     }
+
+    private static string Key(Curve curve) => System.Text.Json.JsonSerializer.Serialize(curve, FantecJsonContext.Type<Curve>());
 
     private double MaxValue(Curve curve)
     {
@@ -151,18 +154,18 @@ public sealed partial class HomeView : UserControl
     {
         if (Selected is not { } curve) return;
         var next = change(curve);
-        _parametersFor = next;                 // keep focus in the edited box; the echo must not rebuild the panel
+        _parametersFor = Key(next);            // keep focus in the edited box; the echo must not rebuild the panel
         _ = _session.EditAsync(async c =>
         {
             var document = await c.UpsertCurveAsync(next);
-            _parametersFor = document.Curves.FirstOrDefault(x => x.Id == next.Id);
+            if (document.Curves.FirstOrDefault(x => x.Id == next.Id) is { } saved) _parametersFor = Key(saved);
             return document;
         });
     }
 
     private void BuildParameters(Curve curve)
     {
-        _parametersFor = curve;
+        _parametersFor = Key(curve);
         Parameters.Children.Clear();
         NoPlot.Children.Clear();
         void Add(UIElement e) => Parameters.Children.Add(e);

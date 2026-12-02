@@ -3,7 +3,6 @@ using System.Threading.Channels;
 using Fantec.Client;
 using Fantec.Contracts;
 using Fantec.Core;
-using Fantec.Hardware.Transport;
 using Fantec.Service;
 using Xunit;
 
@@ -29,7 +28,6 @@ public sealed class SnapshotRefreshTests
                 await using var ui = new FantecClient(ClientKind.Ui, options.PipeName);
                 await using var mcp = new FantecClient(ClientKind.Mcp, options.PipeName);
                 var document = await cli.GetDocumentAsync(ct);
-                await cli.UpdateSettingsAsync(document.Settings with { McpEnabled = true }, ct);
                 await ui.ConnectAsync(ct);
                 await mcp.ConnectAsync(ct);
                 Assert.Equal(40, Temperature(await cli.GetSnapshotAsync(ct)));
@@ -75,32 +73,6 @@ public sealed class SnapshotRefreshTests
         finally { Directory.Delete(options.DataDirectory, recursive: true); }
     }
 
-    [Fact]
-    public async Task ReadTimeoutEndsTheTickAndReleasesWaitingClientsWithoutRetry()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var ct = timeout.Token;
-        var backend = new SnapshotBackend { TimeOut = true };
-        var options = Options();
-        try
-        {
-            using var host = new ServiceHost(options, backend);
-            var running = host.RunAsync();
-            try
-            {
-                await using var client = new FantecClient(ClientKind.Cli, options.PipeName);
-                Assert.Equal(40, Temperature(await client.GetSnapshotAsync(ct)));
-                backend.Stale = true;
-                await Assert.ThrowsAsync<FantecException>(() => client.GetSnapshotAsync(ct));
-                var error = await Assert.ThrowsAsync<HardwareHostException>(() => running.WaitAsync(ct));
-                Assert.IsType<TimeoutException>(error.InnerException);
-                Assert.Equal(1, backend.SnapshotReads);
-            }
-            finally { host.Stop(); }
-        }
-        finally { Directory.Delete(options.DataDirectory, recursive: true); }
-    }
-
     private static double? Temperature(Snapshot frame) => frame.Sensors.Single(sensor => sensor.Id == "temp.cpu.package").Value;
 
     private static ServiceOptions Options()
@@ -113,7 +85,6 @@ public sealed class SnapshotRefreshTests
     {
         private readonly SimulatorBackend simulator = new();
         public volatile bool Stale;
-        public bool TimeOut { get; init; }
         public TaskCompletionSource<bool> TelemetryRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int SnapshotReads { get; private set; }
         public bool SnapshotReadNeeded => Stale;
@@ -126,7 +97,6 @@ public sealed class SnapshotRefreshTests
         public IReadOnlyList<SensorReading> ReadSnapshotSensors()
         {
             SnapshotReads++;
-            if (TimeOut) throw new HardwareHostException("Simulated read timeout.", new TimeoutException());
             Stale = false;
             return ReadSensors();
         }

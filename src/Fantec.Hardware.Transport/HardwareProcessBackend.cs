@@ -5,83 +5,52 @@ using Fantec.Core;
 
 namespace Fantec.Hardware.Transport;
 
-public sealed class HardwareHostException(string message, Exception? cause = null) : IOException(message, cause);
-
+// Talks to Fantec.Hardware.exe over its redirected streams. A reply that takes longer than five seconds is
+// skipped: reads keep the last values and the next call drops the late reply before it sends again.
 public sealed class HardwareProcessBackend : IControlBackend, IDisposable
 {
-    private static readonly TimeSpan RestoreTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(5);
     private readonly Process _process;
-    private readonly TimeProvider _clock;
-    private readonly string _executable;
-    private readonly string _dataDirectory;
     private readonly object _gate = new();
     private IReadOnlyDictionary<string, double?> _duties = new Dictionary<string, double?>();
     private IReadOnlyDictionary<string, double> _effectiveDuties = new Dictionary<string, double>();
     private HardwarePollSettings _polling;
-    private HashSet<string> _failedFans = [];
-    private readonly Queue<string> _warnings = new();
+    private HardwareReply _lastRead = new();
+    private Task<string?>? _late;
     private bool _disposed;
-    private HardwareHostException? _failure;
     private long _lastReadStarted;
-    private double? _oldestNonStorageAge;
 
-    private HardwareProcessBackend(Process process, TimeProvider clock, string executable, string dataDirectory,
-        HardwarePollSettings polling)
+    private HardwareProcessBackend(Process process, HardwarePollSettings polling)
     {
         _process = process;
-        _clock = clock;
-        _executable = executable;
-        _dataDirectory = dataDirectory;
         _polling = polling;
     }
 
-    public static HardwareProcessBackend Start(bool hardwareEnabled, string dataDirectory,
-        HardwarePollSettings polling, string[] retainIds, TimeProvider? clock = null)
+    public static HardwareProcessBackend Start(HardwarePollSettings polling)
     {
-        if (!hardwareEnabled || !OperatingSystem.IsWindows())
-            throw new FantecException(ErrorCode.Unsupported, "Hardware control requires --hardware on Windows.");
-        var path = Path.Combine(AppContext.BaseDirectory, "Hardware", "Fantec.Hardware.exe");
-        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "Fantec.Hardware.exe");
-        if (!File.Exists(path))
-            throw new HardwareHostException("Could not find Fantec.Hardware.exe in the service's Hardware folder.");
-
-        var backend = new HardwareProcessBackend(Launch(path), clock ?? TimeProvider.System, path, dataDirectory, polling);
+        var process = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Hardware", "Fantec.Hardware.exe"))
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true
+        })!;
+        var backend = new HardwareProcessBackend(process, polling);
         try
         {
-            var reply = backend.Initialize(retainIds);
-            backend.Fans = Array.AsReadOnly(reply.Fans ?? throw new HardwareHostException("The hardware host did not report its controls."));
-            backend.UpdateDuties(reply);
+            // Opening LibreHardwareMonitor can take a while, so the first reply has no time limit.
+            backend._lastReadStarted = TimeProvider.System.GetTimestamp();
+            var reply = backend.Send(new HardwareRequest("initialize", Polling: polling), Timeout.InfiniteTimeSpan)!;
+            backend._lastRead = reply;
+            backend.Fans = Array.AsReadOnly(reply.Fans ?? []);
             return backend;
         }
         catch
         {
-            backend.CloseTransport();
+            backend.Close();
             throw;
         }
     }
-
-    private static Process Launch(string path)
-    {
-        try
-        {
-            return Process.Start(new ProcessStartInfo(path)
-            {
-                ArgumentList = { "--hardware" },
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true
-            }) ?? throw new IOException("The process did not start.");
-        }
-        catch (Exception ex)
-        {
-            throw new HardwareHostException($"Could not start the hardware host. {ex.Message}", ex);
-        }
-    }
-
-    private HardwareReply Initialize(string[] retainIds) =>
-        Send(new HardwareRequest("initialize", RetainIds: retainIds, Polling: _polling, DataDirectory: _dataDirectory),
-            TimeSpan.FromSeconds(30));
 
     public bool Simulated => false;
     public bool PairOnDiscovery => true;
@@ -103,7 +72,8 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
         get
         {
             lock (_gate)
-                return _oldestNonStorageAge is { } age && age + TimeProvider.System.GetElapsedTime(_lastReadStarted).TotalSeconds > 1;
+                return _lastRead.OldestNonStorageAgeSeconds is { } age &&
+                    age + TimeProvider.System.GetElapsedTime(_lastReadStarted).TotalSeconds > 1;
         }
     }
 
@@ -112,12 +82,15 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
         lock (_gate)
         {
             var started = TimeProvider.System.GetTimestamp();
-            var reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot, IncludeTelemetry: includeTelemetry));
+            HardwareReply? reply = null;
+            try { reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot, IncludeTelemetry: includeTelemetry)); }
+            catch (FanControlException) { }
+            if (reply is null)
+                return _lastRead;
             // Include the flight time so the cached age never understates how old the readings may be.
             _lastReadStarted = started;
-            _oldestNonStorageAge = reply.OldestNonStorageAgeSeconds;
+            _lastRead = reply;
             Fans = Array.AsReadOnly(reply.Fans ?? []);
-            UpdateDuties(reply);
             return reply;
         }
     }
@@ -128,13 +101,23 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
             return _duties.GetValueOrDefault(fanId);
     }
 
+    public double? GetActualDuty(string fanId)
+    {
+        lock (_gate)
+            return _effectiveDuties.TryGetValue(fanId, out var duty) ? duty : null;
+    }
+
     public void Configure(HardwarePollSettings polling)
     {
         lock (_gate)
         {
             if (_disposed || SamePolling(_polling, polling)) return;
-            UpdateDuties(Send(new HardwareRequest("configurePolling", Polling: polling)));
-            _polling = polling;
+            try
+            {
+                if (Send(new HardwareRequest("configurePolling", Polling: polling)) is not null)
+                    _polling = polling;
+            }
+            catch (FanControlException) { }
         }
     }
 
@@ -145,46 +128,20 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
         (ReferenceEquals(left.FastSensorIds, right.FastSensorIds) ||
             (left.FastSensorIds is { } a && right.FastSensorIds is { } b && a.SequenceEqual(b)));
 
-    public double? GetActualDuty(string fanId)
-    {
-        lock (_gate)
-            return _effectiveDuties.TryGetValue(fanId, out var duty) ? duty : null;
-    }
-
-    public bool ControlFailed(string fanId)
-    {
-        lock (_gate) return _failedFans.Contains(fanId);
-    }
-
-    public IReadOnlyList<string> DrainWarnings()
-    {
-        lock (_gate)
-        {
-            if (_warnings.Count == 0) return [];
-            var warnings = _warnings.ToArray();
-            _warnings.Clear();
-            return warnings;
-        }
-    }
-
     public void SetDuty(string fanId, double? duty)
     {
         lock (_gate)
-            UpdateDuties(Send(new HardwareRequest("setDuty", fanId, duty)));
+            Send(new HardwareRequest("setDuty", fanId, duty));
     }
 
-    public void Advance(TimeSpan elapsed)
-    {
-        lock (_gate)
-            if (_failure is { } failure) throw failure;
-    }
+    public void Advance(TimeSpan elapsed) { }
 
     public void Restore()
     {
         lock (_gate)
         {
             if (!_disposed)
-                UpdateDuties(Send(new HardwareRequest("restore"), RestoreTimeout));
+                Send(new HardwareRequest("restore"), TimeSpan.FromSeconds(20));
         }
     }
 
@@ -194,86 +151,47 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
         {
             if (_disposed)
                 return;
-            try
-            {
-                Restore();
-            }
-            finally
-            {
-                CloseTransport();
-            }
+            try { Restore(); }
+            finally { Close(); }
         }
     }
 
-    private HardwareReply Send(HardwareRequest request, TimeSpan? timeout = null)
+    // End of input makes the host hand every fan back to the firmware and exit.
+    private void Close()
     {
-        if (_failure is { } failure) throw failure;
+        _disposed = true;
+        try { _process.StandardInput.Dispose(); }
+        catch (IOException) { }
+        _process.Dispose();
+    }
+
+    // Returns null when the host did not answer in time.
+    private HardwareReply? Send(HardwareRequest request, TimeSpan? timeout = null)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        try
+        if (_late is { } late)
         {
-            _process.StandardInput.WriteLine(JsonSerializer.Serialize(request, HardwareJson.Default.HardwareRequest));
-            _process.StandardInput.Flush();
-            var response = _process.StandardOutput.ReadLineAsync()
-                .WaitAsync(timeout ?? TimeSpan.FromSeconds(5), _clock).GetAwaiter().GetResult();
-            if (response is null)
+            if (!late.IsCompleted)
+                return null;
+            _late = null;
+            if (late.Result is null)
                 throw new IOException("The hardware host closed the connection.");
-            var reply = JsonSerializer.Deserialize(response, HardwareJson.Default.HardwareReply)
-                ?? throw new IOException("The hardware host returned an empty response.");
-            if (reply.Error is not null)
-            {
-                if (reply.RecoverableError) throw new FanControlException(reply.Error);
-                throw new IOException(reply.Error);
-            }
-            return reply;
         }
-        catch (Exception ex) when (ex is not FanControlException)
-        {
-            var message = $"Hardware host '{request.Operation}' failed. {ex.Message}";
-            _failure = new HardwareHostException(message, ex);
-            var outputs = _duties.Where(pair => pair.Value.HasValue).Select(pair => pair.Key).ToHashSet();
-            if (request is { Operation: "setDuty", Duty: not null, FanId: { } fanId }) outputs.Add(fanId);
-            try
-            {
-                // EOF lets the original owner restore. If it is gone, a fresh host can reset only the acquired IDs.
-                if (CloseTransport(waitForExit: outputs.Count != 0) && outputs.Count != 0)
-                {
-                    using var recovery = new HardwareProcessBackend(Launch(_executable), _clock, _executable,
-                        _dataDirectory, _polling with { FastSensorIds = null });
-                    _ = recovery.Initialize([]);
-                    _ = recovery.Send(new HardwareRequest("recoverControls", RestoreIds: outputs.ToArray()), RestoreTimeout);
-                }
-            }
-            catch (Exception restoreError)
-            {
-                _failure = new HardwareHostException($"{message} Firmware recovery also failed. {restoreError.Message}",
-                    new AggregateException(ex, restoreError));
-            }
-            throw _failure;
-        }
-    }
 
-    private void UpdateDuties(HardwareReply reply)
-    {
+        _process.StandardInput.WriteLine(JsonSerializer.Serialize(request, HardwareJson.Default.HardwareRequest));
+        _process.StandardInput.Flush();
+        var read = _process.StandardOutput.ReadLineAsync();
+        if (!read.Wait(timeout ?? ReplyTimeout))
+        {
+            _late = read;
+            return null;
+        }
+        var line = read.Result ?? throw new IOException("The hardware host closed the connection.");
+        var reply = JsonSerializer.Deserialize(line, HardwareJson.Default.HardwareReply)!;
+        if (reply.Error is not null)
+            throw new FanControlException(reply.Error);
         _duties = reply.Duties ?? _duties;
         _effectiveDuties = reply.EffectiveDuties ?? _effectiveDuties;
-        if (reply.FailedFans is { } failed) _failedFans = failed.ToHashSet();
-        if (reply.Warnings is { } warnings)
-            foreach (var warning in warnings) _warnings.Enqueue(warning);
-    }
-
-    private bool CloseTransport(bool waitForExit = false)
-    {
-        if (_disposed) return false;
-        _disposed = true;
-        try
-        {
-            try { _process.StandardInput.Dispose(); }
-            catch (IOException) { }
-            if (!waitForExit) return false;
-            if (!_process.WaitForExit(9000))
-                throw new TimeoutException("The original hardware host did not exit after its control pipe closed.");
-            return true;
-        }
-        finally { _process.Dispose(); }
+        return reply;
     }
 }

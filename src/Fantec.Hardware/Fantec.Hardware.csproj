@@ -5,15 +5,9 @@
     <ApplicationIcon>../../assets/fantec.ico</ApplicationIcon>
     <PublishAot>false</PublishAot>
     <PublishTrimmed>false</PublishTrimmed>
-    <ServerGarbageCollection>false</ServerGarbageCollection>
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <TieredPGO>false</TieredPGO>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
     <ProjectReference Include="../Fantec.Hardware.Transport/Fantec.Hardware.Transport.csproj" />
-    <ProjectReference Include="../Fantec.Bios/Fantec.Bios.csproj" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="[0.9.7-pre785]" />
   </ItemGroup>
 </Project>

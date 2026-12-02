@@ -219,11 +219,7 @@ public sealed class DocumentStore
                 Fans = importedFans,
                 Curves = document.Curves,
                 CustomSensors = document.CustomSensors,
-                Settings = document.Settings with
-                {
-                    McpEnabled = Current.Settings.McpEnabled,
-                    McpAllowWrites = Current.Settings.McpAllowWrites
-                }
+                Settings = document.Settings
             }
         }, notice: false);
     }

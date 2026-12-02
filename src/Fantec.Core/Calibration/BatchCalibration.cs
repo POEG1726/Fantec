@@ -2,63 +2,39 @@ using Fantec.Contracts;
 
 namespace Fantec.Core;
 
+// Sweeps each fan 0-100% and back in 10% steps, then refines the start and stop duties in 2% steps.
+// Every point ramps to its duty, waits a fixed settle time and records the median RPM of the samples
+// that follow. Half of the fans start high and half start low, and the coarse steps move together.
 public sealed class BatchCalibration
 {
     private const double RampRate = 20;
-    private const double HighDuty = AssistedOutput.HighDuty;
-    private const double ParkDuty = 85;
+    // A fan that just started overshoots and a slowing fan coasts, so each point waits long enough for both to finish.
+    internal const double SettleSeconds = 6;
+    internal const double SampleSeconds = 4;
+    // A fan that starts from standstill overshoots for longer, so a start waits more before sampling.
+    private const double StartSettleSeconds = 20;
     private readonly IControlBackend _backend;
     private readonly TimeProvider _clock;
-    private readonly AssistedTemperatureGuard _temperature;
-    private readonly AssistedTachometerGuard _tachometers;
-    private readonly AssistedCoolingGuard _cooling;
-    private readonly AssistedSampleClock _sampleClock;
     private readonly Track[] _tracks;
-    private readonly int _highDutyLimit;
-    private readonly bool _synchronizeCoarseSweep;
     private CalibrationPhase? _terminalPhase;
     private string? _error;
-    private double _seconds;
-    private bool _ownsSweep;
-    private Track? _cpuLowTrack;
 
-    public BatchCalibration(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings, TimeProvider clock,
-        Action<SensorReading>? onIgnoredTemperature = null, IReadOnlyList<Fan>? configuredFans = null)
+    public BatchCalibration(IControlBackend backend, IReadOnlyList<Fan> fans, Settings settings, TimeProvider clock)
     {
         _backend = backend;
         _clock = clock;
-        _highDutyLimit = (fans.Count + 1) / 2;
         if (fans.Count == 0 || fans.Select(fan => fan.Id).Distinct(StringComparer.Ordinal).Count() != fans.Count)
             throw new FantecException(ErrorCode.Invalid, "Select one or more distinct fans.");
-        if (!double.IsFinite(settings.PumpMinimumDuty) || settings.PumpMinimumDuty is < 0 or > 100 ||
-            !double.IsFinite(settings.CalibrationTemperatureLimit))
-            throw new FantecException(ErrorCode.Invalid, "Invalid pump minimum or calibration temperature limit.");
         if (fans.Any(fan => string.IsNullOrEmpty(fan.SpeedSensorId)) ||
             fans.Select(fan => fan.SpeedSensorId).Distinct(StringComparer.Ordinal).Count() != fans.Count)
             throw new FantecException(ErrorCode.Invalid, "Each selected fan needs a distinct paired RPM sensor.");
 
-        var groups = BalanceGroups(backend, fans, _highDutyLimit);
-        _tracks = fans.Select(fan => new Track(
-            fan, groups[fan.Id].FallsFirst, groups[fan.Id].EstimatedRpm,
-            fan.Role == FanRole.Pump ? settings.PumpMinimumDuty : 0,
-            new AssistedOutput(backend, backend.Fans.First(detected => detected.Id == fan.Id)))).ToArray();
-        if (_tracks.FirstOrDefault(track => !double.IsFinite(track.Duty) || track.Duty < track.Minimum || track.Duty > 100) is { } unsafeTrack)
-            throw new FantecException(ErrorCode.Invalid, $"'{unsafeTrack.Fan.DisplayName}' is outside its safe starting duty range.");
-        if (_tracks.Count(track => track.Output.ReservesHighDuty) > _highDutyLimit)
-            throw new FantecException(ErrorCode.Invalid, "Too many selected fans are already at or above 90% duty.");
-        var protectedHigh = _tracks.Count(track => track.Minimum >= HighDuty);
-        if (protectedHigh > _highDutyLimit || (protectedHigh == _highDutyLimit && protectedHigh < _tracks.Length))
-            throw new FantecException(ErrorCode.Invalid, "The pump minimum leaves no safe high-duty sweep for this selection.");
-
-        // If safety roles overfill Falling, the high-duty allocator staggers its members.
-        // Otherwise both groups advance together so their opposed steps cancel duty changes.
-        _synchronizeCoarseSweep = protectedHigh == 0 && groups.Values.Count(group => group.FallsFirst) <= _highDutyLimit &&
-            _tracks.Count(track => track.IsCpuCooler) <= 1 &&
-            (_tracks.All(track => track.Output.TracksPhysicalRamp) || _tracks.All(track => !track.Output.TracksPhysicalRamp));
-        _temperature = new AssistedTemperatureGuard(backend.ReadSensors(), settings, "calibration", onIgnoredTemperature);
-        _cooling = new AssistedCoolingGuard(backend, configuredFans ?? fans, settings.PumpMinimumDuty);
-        _tachometers = new AssistedTachometerGuard(fans.Select(fan => fan.SpeedSensorId!).Concat(_cooling.Tachometers));
-        _sampleClock = new AssistedSampleClock(backend);
+        _tracks = fans.Select((fan, index) =>
+        {
+            var minimum = fan.Role == FanRole.Pump ? settings.PumpMinimumDuty : 0;
+            var duty = Math.Clamp(backend.GetEffectiveDuty(fan.Id), minimum, 100);
+            return new Track(fan, index % 2 == 0, minimum, backend.GetDuty(fan.Id), duty);
+        }).ToArray();
     }
 
     public bool IsRunning => _terminalPhase is null;
@@ -70,19 +46,18 @@ public sealed class BatchCalibration
     {
         get
         {
-            var running = IsRunning;
-            var coarseStep = CurrentCoarseStep();
+            var step = CoarseStep();
             return new CalibrationProgress
             {
-                Running = running,
+                Running = IsRunning,
                 Percent = 100 * _tracks.Average(track => track.FractionComplete),
-                SecondsRemaining = running ? _tracks.Max(track => track.EstimateRemaining(_seconds)) : 0,
+                SecondsRemaining = IsRunning ? _tracks.Max(track => track.SecondsRemaining) : 0,
                 Fans = _tracks.Select(track => new CalibrationFanProgress
                 {
                     FanId = track.Fan.Id,
                     Phase = _terminalPhase is CalibrationPhase.Failed or CalibrationPhase.Cancelled
-                        ? _terminalPhase.Value : track.Phase(coarseStep),
-                    Duty = track.Output.Duty,
+                        ? _terminalPhase.Value : track.Phase(step),
+                    Duty = track.Duty,
                     Rpm = track.Rpm,
                     Percent = 100 * track.FractionComplete,
                     Error = _error ?? track.Error
@@ -98,80 +73,17 @@ public sealed class BatchCalibration
 
         try
         {
-            var seconds = elapsed.TotalSeconds;
             var readings = _backend.ReadSensors();
-            foreach (var track in _tracks)
-                track.Output.Refresh(seconds);
-            var tachometers = AssistedTachometerGuard.ReadValues(readings);
-            var stoppedPumps = _cooling.StoppedPumps(tachometers);
-            if (stoppedPumps.Length != 0)
-            {
-                Finish(CalibrationPhase.Failed, AssistedCoolingGuard.PumpStopMessage(stoppedPumps, "calibration"), stoppedPumps);
-                return;
-            }
-
-            if (_temperature.Read(readings) is { } hot)
-            {
-                Finish(CalibrationPhase.Failed, $"Calibration temperature limit reached at {hot.Name}.");
-                return;
-            }
-
-            var stoppedCpuCoolers = _cooling.StoppedCpuCoolers(tachometers).ToArray();
-            if (stoppedCpuCoolers.Length > 1 || (stoppedCpuCoolers.Length == 1 && _cpuLowTrack is not null &&
-                _cpuLowTrack.Fan.Id != stoppedCpuCoolers[0].Id))
-            {
-                Finish(CalibrationPhase.Failed, $"CPU cooler '{stoppedCpuCoolers[0].DisplayName}' stopped while another could stop during calibration.");
-                return;
-            }
-
-            if (_tachometers.Check(tachometers, elapsed) is { } gap)
-            {
-                _sampleClock.Reset();
-                if (gap.Expired)
-                {
-                    var fan = _tracks.FirstOrDefault(track => track.Fan.SpeedSensorId == gap.SensorId)?.Fan ?? _cooling.FanForTachometer(gap.SensorId);
-                    Finish(CalibrationPhase.Failed, $"Tachometer signal lost for '{fan?.DisplayName ?? gap.SensorId}' after 3 seconds.");
-                }
-                else
-                {
-                    foreach (var track in _tracks)
-                        track.InterruptSampling(tachometers.TryGetValue(track.Fan.SpeedSensorId!, out var rpm) ? rpm : null);
-                }
-
-                return;
-            }
-
-            _seconds += seconds;
-            var sampleSeconds = _sampleClock.Read(elapsed);
-            var coarseStep = CurrentCoarseStep();
-            if (!_ownsSweep)
-            {
-                foreach (var track in _tracks)
-                    SetDuty(track, track.Duty);
-                _ownsSweep = true;
-            }
-
+            var step = CoarseStep();
             foreach (var track in _tracks)
             {
-                var failure = track.Observe(tachometers[track.Fan.SpeedSensorId!], sampleSeconds, coarseStep);
-                if (failure is not null)
-                {
-                    if (track.IsCpuCooler && track.FailedToSpin)
-                    {
-                        Finish(CalibrationPhase.Failed, failure);
-                        return;
-                    }
-                    FailTrack(track, failure);
-                }
+                var rpm = readings.FirstOrDefault(reading => reading.Id == track.Fan.SpeedSensorId)?.Value ?? 0;
+                if (track.Advance(_backend, rpm, elapsed.TotalSeconds, step, RampRate * elapsed.TotalSeconds))
+                    _backend.SetDuty(track.Fan.Id, track.Original);
             }
 
-            if (stoppedCpuCoolers.Length != 0 && !_tracks.Any(track => track.Fan.Id == stoppedCpuCoolers[0].Id) &&
-                _tracks.Any(track => track.IsCpuCooler && track.RequestedDuty(CurrentCoarseStep()) < track.CpuSafeDuty))
-                Finish(CalibrationPhase.Failed, $"CPU cooler '{stoppedCpuCoolers[0].DisplayName}' outside this calibration is stopped.");
-            else if (_tracks.All(track => track.Complete))
+            if (_tracks.All(track => track.Complete))
                 Finish(_tracks.All(track => track.Error is not null) ? CalibrationPhase.Failed : CalibrationPhase.Done);
-            else
-                UpdateDuties(seconds * RampRate, CurrentCoarseStep(), stoppedCpuCoolers);
         }
         catch (Exception error)
         {
@@ -181,157 +93,48 @@ public sealed class BatchCalibration
 
     public void Cancel() => Finish(CalibrationPhase.Cancelled);
 
-    private int? CurrentCoarseStep() => _synchronizeCoarseSweep ? _tracks.Min(track => track.CoarseStep) : null;
+    // The lowest coarse step any fan still has to measure. Fans ahead of it hold their duty.
+    private int? CoarseStep() => _tracks.Select(track => track.CoarseStep).Min();
 
-    private void FailTrack(Track track, string error)
-    {
-        track.Error = error;
-        if (AssistedSafety.Restore(_backend, [(track.Fan, track.Original)]) is { } restoreError)
-            throw new FanControlException($"{error} {restoreError}");
-    }
-
-    private void SetDuty(Track track, double duty)
-    {
-        try { track.Output.Set(duty); }
-        catch (FanControlException error) { FailTrack(track, $"Could not set calibration duty for '{track.Fan.DisplayName}'. {error.Message}"); }
-    }
-
-    private void UpdateDuties(double maxChange, int? coarseStep, Fan[] stoppedCpuCoolers)
-    {
-        if (_cpuLowTrack is { } prior && prior.Rpm > 0 && (prior.Error is not null ||
-            prior.Output.ReachedCommand && prior.Output.Duty >= prior.CpuSafeDuty && prior.RequestedDuty(coarseStep) >= prior.CpuSafeDuty))
-            _cpuLowTrack = null;
-        _cpuLowTrack ??= _tracks.LastOrDefault(track => track.Error is null && track.IsCpuCooler && track.RequestedDuty(coarseStep) < track.CpuSafeDuty &&
-            (stoppedCpuCoolers.Length == 0 || stoppedCpuCoolers[0].Id == track.Fan.Id));
-
-        double Target(Track track)
-        {
-            var requested = track.RequestedDuty(coarseStep);
-            return track.IsCpuCooler && track != _cpuLowTrack ? Math.Max(requested, track.CpuSafeDuty) : requested;
-        }
-
-        foreach (var track in _tracks.Where(track => track.Error is null).OrderBy(track => track.IsCpuCooler))
-        {
-            var target = Target(track);
-            if (target < track.Duty)
-                SetDuty(track, track.Output.NextCommand(target, maxChange));
-        }
-
-        var high = _tracks.Count(track => track.Error is null ? track.Output.ReservesHighDuty : track.Output.OutputIsHigh);
-        foreach (var track in _tracks)
-        {
-            if (track.Error is not null)
-                continue;
-            var next = track.Output.NextCommand(Target(track), maxChange);
-            if (next <= track.Duty)
-                continue;
-
-            if (!track.Output.ReservesHighDuty && next >= HighDuty)
-            {
-                if (high >= _highDutyLimit)
-                    next = track.Output.TracksPhysicalRamp ? track.Duty : Math.Max(track.Duty, HighDuty - .5);
-                else
-                    high++;
-            }
-
-            if (next > track.Duty)
-                SetDuty(track, next);
-        }
-    }
-
-    private void Finish(CalibrationPhase phase, string? error = null, IReadOnlyList<ProtectedCoolingFan>? stoppedPumps = null)
+    private void Finish(CalibrationPhase phase, string? error = null)
     {
         if (_terminalPhase is not null)
             return;
 
-        var emergency = stoppedPumps ?? [];
-        var prior = emergency.Select(pump => (pump.Fan, pump.RecoveryDuty)).Concat(
-            _tracks.Where(track => (error is not null || track.Error is null) && !emergency.Any(pump => pump.Fan.Id == track.Fan.Id))
-                .Select(track => (track.Fan, track.Original)));
-        var restoreError = AssistedSafety.Restore(_backend, prior);
-        if (restoreError is not null)
-        {
-            phase = CalibrationPhase.Failed;
-            error = error is null ? restoreError : $"{error} {restoreError}";
-        }
-
+        _error = error;
+        _terminalPhase = phase;
+        foreach (var track in _tracks)
+            _backend.SetDuty(track.Fan.Id, track.Original);
         if (phase == CalibrationPhase.Done)
         {
             var when = _clock.GetUtcNow();
             Results = _tracks.Where(track => track.Error is null)
                 .ToDictionary(track => track.Fan.Id, track => track.Result(when), StringComparer.Ordinal);
         }
-
-        _error = error;
-        _terminalPhase = phase;
     }
 
-    private sealed record GroupAssignment(bool FallsFirst, double EstimatedRpm);
-
-    private static Dictionary<string, GroupAssignment> BalanceGroups(IControlBackend backend, IReadOnlyList<Fan> fans, int maxCount)
-    {
-        var descriptors = backend.Fans.ToDictionary(fan => fan.Id, StringComparer.Ordinal);
-        var estimated = new Dictionary<string, double>(StringComparer.Ordinal);
-        foreach (var fan in fans)
-        {
-            if (!descriptors.TryGetValue(fan.Id, out var descriptor))
-                throw new FantecException(ErrorCode.NotFound, $"Unknown fan '{fan.DisplayName}'.");
-            var maximum = fan.Calibration?.MaxRpm ?? descriptor.EstimatedMaxRpm ?? 0;
-            estimated.Add(fan.Id, double.IsFinite(maximum) && maximum > 0 ? maximum : 0);
-        }
-
-        var protectedFans = fans.Where(fan => fan.Role is FanRole.CpuCooler or FanRole.Pump).ToArray();
-        var groups = protectedFans.ToDictionary(fan => fan.Id, fan => new GroupAssignment(true, estimated[fan.Id]), StringComparer.Ordinal);
-        var fallingCount = protectedFans.Length;
-        var fallingRpm = protectedFans.Sum(fan => Weight(estimated[fan.Id]));
-        var risingCount = 0;
-        var risingRpm = 0d;
-        foreach (var fan in fans.Where(fan => !groups.ContainsKey(fan.Id)).OrderByDescending(fan => estimated[fan.Id]))
-        {
-            var falls = risingCount == maxCount || (fallingCount < maxCount && fallingRpm < risingRpm);
-            groups.Add(fan.Id, new GroupAssignment(falls, estimated[fan.Id]));
-            if (falls)
-            {
-                fallingCount++;
-                fallingRpm += Weight(estimated[fan.Id]);
-            }
-            else
-            {
-                risingCount++;
-                risingRpm += Weight(estimated[fan.Id]);
-            }
-        }
-
-        return groups;
-    }
-
-    private static double Weight(double estimatedRpm) => estimatedRpm > 0 ? estimatedRpm : 1500;
-
-    private sealed record PointRequest(double Duty, bool Rising, CalibrationPhase Phase, int? CoarseStep = null,
-        bool Capture = true, bool Threshold = false);
+    private sealed record PointRequest(double Duty, bool Rising, CalibrationPhase Phase, int? CoarseStep = null, bool Capture = true);
 
     private sealed class Track
     {
-        private const double NormalThresholdSampleSeconds = 3;
+        private const double PointSeconds = SettleSeconds + SampleSeconds;
         private readonly List<PointRequest> _requests;
         private readonly int _coarseCount;
         private readonly bool _fallsFirst;
         private readonly SortedDictionary<double, double> _rising = new();
         private readonly SortedDictionary<double, double> _falling = new();
-        private readonly AdaptiveSettling _settling = new();
-        private readonly List<PointRequest> _unstableCoarse = [];
+        private readonly List<double> _samples = [];
+        private double _dwell;
         private int _index;
-        private double _estimatedRpm;
-        private bool _retry;
-        private double _extraThresholdSampleSeconds = 30;
+        private bool _stopped, _starting;
 
-        public Track(Fan fan, bool fallsFirst, double estimatedRpm, double minimum, AssistedOutput output)
+        public Track(Fan fan, bool fallsFirst, double minimum, double? original, double duty)
         {
             Fan = fan;
             _fallsFirst = fallsFirst;
-            _estimatedRpm = estimatedRpm;
             Minimum = minimum;
-            Output = output;
+            Original = original;
+            Duty = duty;
             var coarse = Enumerable.Range(0, 11).Select(i => Math.Max(i * 10d, minimum)).ToArray();
             var first = fallsFirst ? coarse.Reverse() : coarse;
             var reverse = fallsFirst ? coarse : coarse.Reverse();
@@ -339,144 +142,113 @@ public sealed class BatchCalibration
             var reversePhase = fallsFirst ? CalibrationPhase.Rising : CalibrationPhase.Falling;
             var points = first.Select((value, index) => new PointRequest(value, !fallsFirst, index == 0 ? CalibrationPhase.Preparing : firstPhase, index))
                 .Concat(reverse.Skip(1).Select((value, index) => new PointRequest(value, fallsFirst, reversePhase, index + coarse.Length))).ToArray();
+            // A pump's minimum repeats the same duty, so it is measured once and the fan waits for the others.
             _requests = points.Where((point, index) => index == 0 || point.Duty != points[index - 1].Duty).ToList();
             _coarseCount = _requests.Count;
         }
 
         public Fan Fan { get; }
         public double Minimum { get; }
-        public AssistedOutput Output { get; }
-        public double? Original => Output.Original;
-        public double Duty => Output.Command;
+        public double? Original { get; }
+        public double Duty { get; private set; }
         public double? Rpm { get; private set; }
-        public string? Error { get; set; }
-        public bool FailedToSpin { get; private set; }
-        public bool Complete => Error is not null || _index == _requests.Count;
-        public bool IsCpuCooler => Fan.Role == FanRole.CpuCooler;
-        public double CpuSafeDuty => Math.Clamp((Fan.Calibration?.StartDuty ?? 65) + 5, 55, 85);
-        public int? CoarseStep => Complete ? null : _requests[_index].CoarseStep;
+        public string? Error { get; private set; }
+        public bool Complete => _index == _requests.Count;
+        public int? CoarseStep => _index < _coarseCount ? _requests[_index].CoarseStep : null;
         public double FractionComplete => Complete ? 1 : _index < _coarseCount
             ? .75 * _index / _coarseCount
             : .75 + .25 * (_index - _coarseCount) / (_requests.Count - _coarseCount);
+        public double SecondsRemaining => Complete ? 0 :
+            (_requests.Count - _index + (_index < _coarseCount ? 10 : 0)) * (PointSeconds + .5);
 
         public CalibrationPhase Phase(int? coarseStep)
         {
             if (Error is not null)
                 return CalibrationPhase.Failed;
-            if (coarseStep is not int step)
-                return Complete ? CalibrationPhase.Done : _requests[_index].Phase;
+            if (Complete)
+                return CalibrationPhase.Done;
+            if (CoarseStep is null || coarseStep is not int step)
+                return _requests[_index].Phase;
             if (step == 0)
                 return CalibrationPhase.Preparing;
-            var rising = step <= 10 ? !_fallsFirst : _fallsFirst;
-            return rising ? CalibrationPhase.Rising : CalibrationPhase.Falling;
+            return (step <= 10 ? !_fallsFirst : _fallsFirst) ? CalibrationPhase.Rising : CalibrationPhase.Falling;
         }
 
-        public double EstimateRemaining(double seconds)
+        // Returns true once the last point is recorded, so the caller can hand the fan back.
+        public bool Advance(IControlBackend backend, double rpm, double seconds, int? coarseStep, double maxChange)
         {
+            Rpm = rpm;
             if (Complete)
-                return 0;
-
-            var remaining = _requests.Count - _index + (_index < _coarseCount ? 6 : 0);
-            var secondsPerPoint = _index > 1 ? Math.Clamp(seconds / _index, 1, Output.StepEstimate + 4.5) : Output.StepEstimate;
-            return remaining * secondsPerPoint;
-        }
-
-        public double RequestedDuty(int? coarseStep) => Waiting(coarseStep) ? Duty : Complete ? Math.Max(Minimum, ParkDuty) : _requests[_index].Duty;
-
-        private bool Waiting(int? coarseStep) => coarseStep is not null && CoarseStep != coarseStep;
-
-        public void InterruptSampling(double? rpm)
-        {
-            Rpm = rpm;
-            _settling.Reset();
-        }
-
-        public string? Observe(double rpm, double seconds, int? coarseStep)
-        {
-            Rpm = rpm;
-            if (Complete || Waiting(coarseStep) || Math.Abs(Duty - _requests[_index].Duty) > 1e-8)
-                return null;
-
-            if (!Output.ReachedCommand)
-            {
-                _settling.Reset();
-                return Output.TimedOut ? $"'{Fan.DisplayName}' did not reach its requested calibration duty of {Duty:0.##}%." : null;
-            }
-
-            if (seconds <= 0)
-                return null;
+                return false;
 
             var point = _requests[_index];
-            var possibleThreshold = point.CoarseStep is not null && Fan.Role != FanRole.Pump && point.Duty < HighDuty &&
-                !HasLowerSteadySpeed(point);
-            double? thresholdTimeout = point.Threshold
-                ? Math.Min(8, NormalThresholdSampleSeconds + _extraThresholdSampleSeconds)
-                : possibleThreshold ? 8 : null;
-            var referenceRpm = _estimatedRpm > 0 ? _estimatedRpm : Math.Max(rpm, 600);
-            if (!_settling.Sample(rpm, seconds, referenceRpm, out var median, out var noisy, out var flat, thresholdTimeout))
-                return null;
-            if (point.Threshold)
-                _extraThresholdSampleSeconds = Math.Max(0, _extraThresholdSampleSeconds -
-                    Math.Max(0, _settling.Seconds - NormalThresholdSampleSeconds));
-            _settling.Reset();
-            var unsteady = noisy || (Output.HasFeedback && !flat);
-            if (unsteady && !point.Threshold && !possibleThreshold && !_retry)
+            if (point.CoarseStep > coarseStep)
+                return false;
+
+            if (Duty != point.Duty)
             {
-                _retry = true;
-                return null;
+                Duty = Math.Abs(point.Duty - Duty) <= maxChange ? point.Duty : Duty + Math.CopySign(maxChange, point.Duty - Duty);
+                backend.SetDuty(Fan.Id, Duty);
+                _dwell = 0;
+                _samples.Clear();
+                return false;
             }
 
-            _retry = false;
-            if (unsteady && !point.Threshold && Output.HasFeedback)
+            _dwell += seconds;
+            if (_stopped && !_starting && Spinning(rpm))
             {
-                if (!possibleThreshold)
-                    return UnsteadyMessage(point.Duty);
-                _unstableCoarse.Add(point);
+                _starting = true;
+                _samples.Clear();
             }
-            var spinning = (!unsteady || !Output.HasFeedback && !point.Threshold) && Spinning(median);
-            if (!spinning && !unsteady && !point.Threshold && ExpectsRotation(point))
-            {
-                FailedToSpin = true;
-                return $"{Fan.DisplayName} did not spin at {point.Duty:0.##}% duty.";
-            }
+            var settle = _starting ? StartSettleSeconds : SettleSeconds;
+            if (_dwell > settle)
+                _samples.Add(rpm);
+            if (_dwell < settle + SampleSeconds)
+                return false;
+
             if (point.Capture)
             {
-                var table = point.Rising ? _rising : _falling;
-                table[Output.Duty] = spinning ? median : 0;
-                if (point.Duty == 100 && _estimatedRpm == 0)
-                    _estimatedRpm = median;
+                var ordered = _samples.Order().ToArray();
+                var median = ordered.Length % 2 == 1 ? ordered[ordered.Length / 2]
+                    : (ordered[ordered.Length / 2 - 1] + ordered[ordered.Length / 2]) / 2;
+                // A fan that keeps stopping and starting near its threshold dips far below its median.
+                (point.Rising ? _rising : _falling)[point.Duty] = Spinning(ordered[0]) && ordered[0] >= median / 2 ? median : 0;
             }
 
+            _stopped = !Spinning(rpm);
+            _starting = false;
+            _dwell = 0;
+            _samples.Clear();
             _index++;
             if (_index == _coarseCount)
-            {
-                foreach (var unstable in _unstableCoarse)
-                    if (HasLowerSteadySpeed(unstable))
-                        return UnsteadyMessage(unstable.Duty);
                 AddRefinement();
-            }
-            return null;
+            if (!Complete)
+                return false;
+            if (!_rising.Values.Concat(_falling.Values).Any(Spinning))
+                Error = $"{Fan.DisplayName} did not spin.";
+            return true;
         }
-
-        private string UnsteadyMessage(double duty) => $"'{Fan.DisplayName}' did not reach stable RPM at {duty:0.##}% duty.";
-
-        private bool HasLowerSteadySpeed(PointRequest point) =>
-            _rising.Any(sample => sample.Key <= point.Duty - 9.5 && Spinning(sample.Value)) ||
-            !point.Rising && _falling.Any(sample => sample.Key <= point.Duty - 9.5 && Spinning(sample.Value));
-
-        private bool ExpectsRotation(PointRequest request) => request.Duty >= HighDuty ||
-            _rising.Any(point => point.Key <= request.Duty && Spinning(point.Value)) ||
-            (!request.Rising && _falling.Any(point => point.Key <= request.Duty && Spinning(point.Value)));
 
         public Calibration Result(DateTimeOffset when)
         {
             var rising = _rising.Select(point => new CalibrationPoint(point.Key, point.Value)).ToArray();
             var falling = _falling.Reverse().Select(point => new CalibrationPoint(point.Key, point.Value)).ToArray();
-            var running = rising.Concat(falling).Where(point => point.Rpm > 0).ToArray();
+            // The lowest duty from which every higher point spins, so a brief start attempt below it does not count.
+            static double Lowest(IEnumerable<CalibrationPoint> points)
+            {
+                var ordered = points.OrderBy(point => point.Duty).ToArray();
+                var lastStopped = Array.FindLastIndex(ordered, point => point.Rpm <= 0);
+                return lastStopped + 1 < ordered.Length ? ordered[lastStopped + 1].Duty : 100;
+            }
+            var start = Lowest(rising);
+            var stop = Math.Min(Lowest(falling), start);
+            // Spinning points below the stop duty are start attempts, not the fan's real minimum speed.
+            var running = rising.Concat(falling).Where(point => point.Rpm > 0 && point.Duty >= stop).ToArray();
             return new Calibration
             {
-                StartDuty = rising.FirstOrDefault(point => point.Rpm > 0)?.Duty ?? 100,
-                StopDuty = falling.LastOrDefault(point => point.Rpm > 0)?.Duty ?? 100,
+                StartDuty = start,
+                // A fan near its threshold can measure a stop above its start; it then counts as stopping where it starts.
+                StopDuty = stop,
                 MinRpm = running.Min(point => point.Rpm),
                 MaxRpm = running.Max(point => point.Rpm),
                 Rising = rising,
@@ -487,151 +259,50 @@ public sealed class BatchCalibration
 
         private void AddRefinement()
         {
-            // The turnaround endpoint belongs to both sweeps. It has already settled in the first one.
+            // The turnaround endpoint belongs to both sweeps.
             if (_fallsFirst)
-            {
-                var endpoint = _falling.First();
-                _rising[endpoint.Key] = endpoint.Value;
-            }
+                _rising[_falling.First().Key] = _falling.First().Value;
             else
-            {
-                var endpoint = _rising.Last();
-                _falling[endpoint.Key] = endpoint.Value;
-            }
+                _falling[_rising.Last().Key] = _rising.Last().Value;
 
-            if (_fallsFirst)
-            {
-                AddSweepRefinement(rising: false);
-                AddSweepRefinement(rising: true);
-            }
-            else
-            {
-                AddSweepRefinement(rising: true);
-                AddSweepRefinement(rising: false);
-            }
+            AddThreshold(rising: !_fallsFirst);
+            AddThreshold(rising: _fallsFirst);
         }
 
-        private void AddSweepRefinement(bool rising)
+        // Adds 2% points between the last stopped and the first spinning coarse duty. The fan first
+        // moves to a duty where it is in the right state: stopped before a rising pass, spinning before a falling one.
+        private void AddThreshold(bool rising)
         {
-            var table = rising ? _rising : _falling;
-            var candidates = NewTargets(table).ToArray();
-            if (candidates.Length == 0)
+            var table = (rising ? _rising : _falling).ToArray();
+            var edge = Array.FindIndex(table, point => Spinning(point.Value));
+            if (edge < 1 || Spinning(table[edge - 1].Value))
                 return;
 
-            var priorDuty = _requests[^1].Duty;
+            var duties = new List<double>();
+            for (var duty = table[edge - 1].Key + 2; duty < table[edge].Key; duty += 2)
+                duties.Add(duty);
+            if (duties.Count == 0)
+                return;
+
+            var prior = _requests[^1].Duty;
             if (rising)
             {
-                var belowStop = _falling.Where(point => !Spinning(point.Value)).Select(point => point.Key).DefaultIfEmpty(Minimum).Max();
-                var initial = Math.Min(candidates[0].Duty, belowStop);
-                if (priorDuty > initial)
-                    _requests.Add(new PointRequest(initial, true, CalibrationPhase.Refining, Capture: false));
-                _requests.AddRange(candidates.Select(point => new PointRequest(point.Duty, true, CalibrationPhase.Refining, Threshold: point.Threshold)));
+                var stopped = _falling.Where(point => !Spinning(point.Value)).Select(point => point.Key).DefaultIfEmpty(Minimum).Max();
+                var approach = Math.Min(duties[0], stopped);
+                if (prior > approach)
+                    _requests.Add(new PointRequest(approach, true, CalibrationPhase.Refining, Capture: false));
+                _requests.AddRange(duties.Select(duty => new PointRequest(duty, true, CalibrationPhase.Refining)));
             }
             else
             {
-                var aboveStart = _rising.Where(point => Spinning(point.Value)).Select(point => point.Key).DefaultIfEmpty(100).Min();
-                var initial = Math.Max(aboveStart, candidates[^1].Duty);
-                if (priorDuty < initial)
-                    _requests.Add(new PointRequest(initial, false, CalibrationPhase.Refining, Capture: false));
-                _requests.AddRange(candidates.Reverse().Select(point => new PointRequest(point.Duty, false, CalibrationPhase.Refining, Threshold: point.Threshold)));
-            }
-        }
-
-        private static IEnumerable<(double Duty, bool Threshold)> NewTargets(SortedDictionary<double, double> table)
-        {
-            var samples = table.ToArray();
-            var peak = samples.Max(point => point.Value);
-            for (var index = 1; index < samples.Length; index++)
-            {
-                var left = samples[index - 1];
-                var right = samples[index];
-                var width = right.Key - left.Key;
-                var threshold = !Spinning(left.Value) && Spinning(right.Value);
-                var nonlinear = false;
-                if (Spinning(left.Value) && Spinning(right.Value) && width >= 4 && index + 1 < samples.Length)
-                {
-                    var next = samples[index + 1];
-                    var slope = (right.Value - left.Value) / width;
-                    var nextSlope = (next.Value - right.Value) / (next.Key - right.Key);
-                    nonlinear = Math.Abs(slope - nextSlope) * width / 8 > peak * .005;
-                }
-
-                if (threshold || nonlinear)
-                    for (var duty = left.Key + 2; duty < right.Key; duty += 2)
-                        yield return (duty, threshold);
+                var spinning = _rising.Where(point => Spinning(point.Value)).Select(point => point.Key).DefaultIfEmpty(100).Min();
+                var approach = Math.Max(duties[^1], spinning);
+                if (prior < approach)
+                    _requests.Add(new PointRequest(approach, false, CalibrationPhase.Refining, Capture: false));
+                _requests.AddRange(duties.AsEnumerable().Reverse().Select(duty => new PointRequest(duty, false, CalibrationPhase.Refining)));
             }
         }
 
         private static bool Spinning(double rpm) => rpm > 15;
-    }
-}
-
-internal sealed class AdaptiveSettling
-{
-    private readonly List<(double Time, double Rpm)> _samples = [];
-    private double _seconds;
-    private double _stable;
-    private bool _rose;
-    private bool _fell;
-
-    public double Seconds => _seconds;
-
-    public bool Sample(double rpm, double seconds, double referenceRpm, out double median, out bool noisy, out bool flat,
-        double? thresholdTimeout = null)
-    {
-        _seconds += seconds;
-        if (thresholdTimeout is not null && _samples.Count != 0)
-        {
-            var change = rpm - _samples[^1].Rpm;
-            var excursion = Math.Max(5, referenceRpm * .015);
-            _rose |= change > excursion;
-            _fell |= change < -excursion;
-        }
-        _samples.Add((_seconds, rpm));
-        while (_samples.Count > 3 && _seconds - _samples[1].Time >= 1)
-            _samples.RemoveAt(0);
-
-        if (_samples.Count >= 3 && _seconds - _samples[0].Time >= 1)
-            _stable = Math.Abs(Slope()) < referenceRpm * .01 ? _stable + seconds : 0;
-
-        median = 0;
-        noisy = false;
-        flat = _stable >= 1;
-        // Pulse detection gets a short window. A slow, one-way spin-up still has time to settle.
-        var timeout = thresholdTimeout ?? 8;
-        if (_rose && _fell)
-            timeout = Math.Min(4, timeout);
-        if (_samples.Count < 3 || (!flat && _seconds < timeout))
-            return false;
-
-        var samples = _samples.Select(sample => sample.Rpm).Order().ToArray();
-        var middle = samples.Length / 2;
-        median = samples.Length % 2 == 0 ? (samples[middle - 1] + samples[middle]) / 2 : samples[middle];
-        noisy = samples[^1] - samples[0] > Math.Max(5, median * .03);
-        return thresholdTimeout is null || !noisy || _seconds >= timeout;
-    }
-
-    public void Reset()
-    {
-        _samples.Clear();
-        _seconds = 0;
-        _stable = 0;
-        _rose = false;
-        _fell = false;
-    }
-
-    private double Slope()
-    {
-        var meanTime = _samples.Average(sample => sample.Time);
-        var meanRpm = _samples.Average(sample => sample.Rpm);
-        var covariance = 0d;
-        var variance = 0d;
-        foreach (var (time, rpm) in _samples)
-        {
-            covariance += (time - meanTime) * (rpm - meanRpm);
-            variance += (time - meanTime) * (time - meanTime);
-        }
-
-        return covariance / variance;
     }
 }

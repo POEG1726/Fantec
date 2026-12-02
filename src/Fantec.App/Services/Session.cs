@@ -50,7 +50,8 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
 
     private void Apply(Document document)
     {
-        if (document.Revision < Document.Revision) return;
+        // An edit arrives twice, as the reply and as the broadcast, with the same revision. Apply it once.
+        if (document.Revision <= Document.Revision) return;
         Document = document;
         DocumentChanged?.Invoke();
     }

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using System.Security.Principal;
 using System.ServiceProcess;
 using Fantec.Contracts;
 using Fantec.Core;
@@ -20,7 +19,7 @@ internal static class Program
             options = ServiceOptions.Parse(args);
             if (options.Help)
             {
-                Console.WriteLine("Fantec.Service [--simulate | --hardware] [--demo] [--pipe NAME] [--data-dir PATH] [--fast FACTOR] [--service] [--user-sid SID]");
+                Console.WriteLine("Fantec.Service [--simulate | --hardware] [--demo] [--pipe NAME] [--data-dir PATH] [--fast FACTOR] [--service]");
                 return 0;
             }
             return options.WindowsService ? RunService(options) : await RunConsoleAsync(options).ConfigureAwait(false);
@@ -195,7 +194,7 @@ internal static class Program
 }
 
 internal sealed record ServiceOptions(string DataDirectory, string PipeName, bool Hardware, bool Demo,
-    double Speed, bool WindowsService, SecurityIdentifier? UserSid, bool Help)
+    double Speed, bool WindowsService, bool Help)
 {
     public static ServiceOptions Parse(string[] args)
     {
@@ -207,7 +206,6 @@ internal sealed record ServiceOptions(string DataDirectory, string PipeName, boo
         var demo = false;
         var service = false;
         var help = false;
-        SecurityIdentifier? sid = null;
         for (var i = 0; i < args.Length; i++)
         {
             string Next() => ++i < args.Length ? args[i] : throw new ArgumentException($"Missing value for {args[i - 1]}.");
@@ -219,7 +217,6 @@ internal sealed record ServiceOptions(string DataDirectory, string PipeName, boo
                 case "--simulate": simulator = true; break;
                 case "--demo": demo = true; break;
                 case "--service": service = true; break;
-                case "--user-sid": sid = new SecurityIdentifier(Next()); break;
                 case "--help" or "-h": help = true; break;
                 case "--fast":
                     if (!double.TryParse(Next(), System.Globalization.CultureInfo.InvariantCulture, out speed)
@@ -235,7 +232,7 @@ internal sealed record ServiceOptions(string DataDirectory, string PipeName, boo
             throw new ArgumentException("Invalid pipe name.");
         var folder = service ? Environment.SpecialFolder.CommonApplicationData : Environment.SpecialFolder.LocalApplicationData;
         return new ServiceOptions(Path.GetFullPath(data ?? Path.Combine(Environment.GetFolderPath(folder), "Fantec")),
-            pipe, hardware, demo, speed, service, sid, help);
+            pipe, hardware, demo, speed, service, help);
     }
 }
 

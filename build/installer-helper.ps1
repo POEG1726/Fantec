@@ -349,7 +349,7 @@ try {
             $directory = Get-Item -LiteralPath $data -Force
             if ($directory -isnot [IO.DirectoryInfo]) { throw 'The Fantec settings path must be a directory.' }
             Set-DataPermissions $directory
-            $image = '"' + $serviceExe + '" --service --hardware --user-sid S-1-5-4'
+            $image = '"' + $serviceExe + '" --service --hardware'
             Invoke-ServiceControl (Get-ServiceRegistrationArguments (Test-OwnedService) $image)
             Add-NativeMethods
             [Fantec.Setup.NativeMethods]::GrantInteractiveServiceStart()

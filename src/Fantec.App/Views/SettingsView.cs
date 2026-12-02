@@ -65,7 +65,6 @@ public sealed partial class SettingsView : UserControl
         fans.Children.Add(FormRow.Toggle("Hide fans without a speed sensor", s.HideUnpaired, v => Save(x => x with { HideUnpaired = v }),
             "They move to the Hidden group below the fan table. Off shows them in the main table."));
         fans.Children.Add(FormRow.Number("Pump minimum %", s.PumpMinimumDuty, 0, 100, 5, v => Save(x => x with { PumpMinimumDuty = v })));
-        fans.Children.Add(FormRow.Number("Calibration stops above °C", s.CalibrationTemperatureLimit, 50, 110, 1, v => Save(x => x with { CalibrationTemperatureLimit = v })));
         fans.Children.Add(Row("Assisted setup", "Run", () => SetupRequested?.Invoke()));
         fans.Children.Add(Row("Reset minimum and maximum readings", "Reset", () => _ = _session.RunAsync(() => _session.Client.ResetMinMaxAsync())));
 
@@ -116,17 +115,12 @@ public sealed partial class SettingsView : UserControl
             id => SaveAndRebuild(x => x with { TrayIcons = [.. x.TrayIcons, new(Guid.NewGuid().ToString("N"), id, "#FFFFFF")] }), includeFans: true));
 
         var agents = Section("Agent access");
-        agents.Children.Add(FormRow.Toggle("Enable MCP server", s.McpEnabled, v => SaveAndRebuild(x => x with { McpEnabled = v })));
-        if (s.McpEnabled)
+        agents.Children.Add(Row("MCP client command: fantec mcp", "Copy", () =>
         {
-            agents.Children.Add(FormRow.Toggle("Allow changes", s.McpAllowWrites, v => Save(x => x with { McpAllowWrites = v }), "Off: agents can only read. BIOS writing is never available to agents."));
-            agents.Children.Add(Row("Client command: fantec mcp", "Copy", () =>
-            {
-                var package = new DataPackage();
-                package.SetText($"\"{Path.Combine(AppContext.BaseDirectory, "fantec.exe")}\" mcp");
-                Clipboard.SetContent(package);
-            }));
-        }
+            var package = new DataPackage();
+            package.SetText($"\"{Path.Combine(AppContext.BaseDirectory, "fantec.exe")}\" mcp");
+            Clipboard.SetContent(package);
+        }));
         agents.Children.Add(FormRow.Note("The command line tool is fantec.exe in the program folder. Run fantec --help."));
 
         var tools = Section("Tools");

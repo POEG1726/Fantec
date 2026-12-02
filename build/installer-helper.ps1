@@ -404,5 +404,9 @@ try {
     exit 0
 } catch {
     Write-Error -ErrorAction Continue $_.Exception.Message
+    # A silent install shows no details, so keep the reason where it can be found afterwards.
+    if (Test-Path -LiteralPath $data -PathType Container) {
+        try { Add-Content -LiteralPath (Join-Path $data 'setup-error.log') -Value "$([DateTime]::UtcNow.ToString('o')) ${Action}: $($_.Exception.Message)" } catch { }
+    }
     exit 1
 }

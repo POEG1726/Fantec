@@ -56,7 +56,7 @@ public sealed record CalibrationProgress
     public bool Running { get; init; }
     public double Percent { get; init; }
     public double? SecondsRemaining { get; init; }
-    public IReadOnlyList<CalibrationFanProgress> Fans { get; init; } = [];
+    public IReadOnlyList<CalibrationFanProgress> Fans { get; set; } = [];
 }
 
 public sealed record PairingResult(string FanId, string? SpeedSensorId, double Confidence);
@@ -66,7 +66,7 @@ public sealed record PairingProgress
     public bool Running { get; init; }
     public double Percent { get; init; }
     public string? CurrentFanId { get; init; }
-    public IReadOnlyList<PairingResult> Results { get; init; } = [];
+    public IReadOnlyList<PairingResult> Results { get; set; } = [];
 }
 
 public enum EventLevel { Info, Warning, Error }
@@ -79,11 +79,11 @@ public sealed record Snapshot
     public bool Simulated { get; init; }
     public bool Paused { get; init; }
     public double? BoostSecondsRemaining { get; init; }
-    public IReadOnlyList<SensorReading> Sensors { get; init; } = [];
-    public IReadOnlyList<FanReading> Fans { get; init; } = [];
-    public IReadOnlyList<CurveReading> Curves { get; init; } = [];
-    public CalibrationProgress Calibration { get; init; } = new();
-    public PairingProgress Pairing { get; init; } = new();
+    public IReadOnlyList<SensorReading> Sensors { get; set; } = [];
+    public IReadOnlyList<FanReading> Fans { get; set; } = [];
+    public IReadOnlyList<CurveReading> Curves { get; set; } = [];
+    public CalibrationProgress Calibration { get; set; } = new();
+    public PairingProgress Pairing { get; set; } = new();
 }
 
 public sealed record HistorySeries(string Id, IReadOnlyList<double?> Values);
@@ -107,10 +107,10 @@ public sealed record BiosHeaderPlan
 {
     public required string HeaderId { get; init; }
     public string? Refusal { get; init; }
-    public IReadOnlyList<CurvePoint> Points { get; init; } = [];
+    public IReadOnlyList<CurvePoint> Points { get; set; } = [];
     public double MaxError { get; init; }
-    public IReadOnlyList<string> Warnings { get; init; } = [];
-    public IReadOnlyList<BiosFieldChange> Changes { get; init; } = [];
+    public IReadOnlyList<string> Warnings { get; set; } = [];
+    public IReadOnlyList<BiosFieldChange> Changes { get; set; } = [];
 }
 
 public sealed record BiosPlan(string TargetId, IReadOnlyList<BiosHeaderPlan> Headers, string? PatchedBase64);

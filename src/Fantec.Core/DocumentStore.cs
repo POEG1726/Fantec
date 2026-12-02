@@ -29,6 +29,9 @@ public sealed class DocumentStore
         this.clock = clock;
         initial = Profile(seed);
         var primary = Read(path);
+        // Keep a journal that no longer reads, so a failed upgrade never deletes the user's setup for good.
+        if (primary is null && File.Exists(path))
+            File.Copy(path, $"{path}.unreadable-{clock.GetUtcNow():yyyyMMdd-HHmmss}", overwrite: true);
         var persisted = primary ?? Read(path + ".bak");
         state = persisted ?? new Journal(seed, initial,
             Enumerable.Range(0, 4).Select(i => new StoredSlot(i, $"Profile {i + 1}")).ToArray(), null);

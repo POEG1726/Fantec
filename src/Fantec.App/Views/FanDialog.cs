@@ -126,8 +126,12 @@ public static class Dialogs
         dialog.Resources["ContentDialogMaxHeight"] = 760d;
         Theming.ApplyControlLook(dialog.Resources);
         Look.BlurOnOutsideClick(dialog, () => Look.DialogButton(dialog));
+        dialog.Opened += (_, _) => Shown?.Invoke();
         return dialog;
     }
+
+    /// <summary>A dialog covers the title bar and takes away its drag area; the window puts it back when this fires.</summary>
+    public static event Action? Shown;
 
     private static bool _open;
 

@@ -91,6 +91,7 @@ public sealed partial class MainWindow : Window
         Look.BlurOnOutsideClick(Root, () => _page);
         Root.Loaded += async (_, _) => await Task.WhenAll(StartServiceAsync(), _session.StartAsync());
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
+        Dialogs.Shown += () => DispatcherQueue.TryEnqueue(UpdateTitleBar);              // the window can be moved while a dialog is open
         // With the installed service, closing hides the window so the tray reopens it at once. Without a service there is nothing to keep it for.
         AppWindow.Closing += (window, e) =>
         {
@@ -261,13 +262,16 @@ public sealed partial class MainWindow : Window
         StopA.Offset = Math.Clamp(a, 0, 1);
         StopB.Offset = Math.Clamp(Math.Max(a, b), 0, 1);
 
-        var rects = new List<RectInt32>();
-        foreach (var element in new FrameworkElement[] { ProfileButton, HomeActions, RefreshButton })
+        RectInt32 Pixels(FrameworkElement element)
         {
             var r = BoundsOf(element, Root);
-            rects.Add(new RectInt32((int)(r.X * scale), (int)(r.Y * scale), (int)(r.Width * scale), (int)(r.Height * scale)));
+            return new RectInt32((int)(r.X * scale), (int)(r.Y * scale), (int)(r.Width * scale), (int)(r.Height * scale));
         }
-        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, [.. rects]);
+        var input = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        var bar = Pixels(TitleBar);
+        bar.Width = Math.Max(0, bar.Width - AppWindow.TitleBar.RightInset);     // leave the minimize, maximize and close buttons alone
+        input.SetRegionRects(NonClientRegionKind.Caption, [bar]);
+        input.SetRegionRects(NonClientRegionKind.Passthrough, [.. new FrameworkElement[] { ProfileButton, HomeActions, RefreshButton }.Select(Pixels)]);
     }
 
     private static Windows.Foundation.Rect BoundsOf(FrameworkElement element, UIElement relativeTo)

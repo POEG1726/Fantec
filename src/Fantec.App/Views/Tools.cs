@@ -138,7 +138,8 @@ public static class BiosPanel
         buttons.Children.Add(load);
         buttons.Children.Add(save);
         stack.Children.Add(buttons);
-        stack.Children.Add(new ScrollViewer { Content = output, MaxHeight = 160, Background = Look.Clear });
+        // Auto: an always-on scroll bar is taller than the empty output when it expands under the pointer, and grew the dialog.
+        stack.Children.Add(new ScrollViewer { Content = output, MaxHeight = 160, Background = Look.Clear, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         await Dialogs.Create(root, "BIOS curve export", stack, null, "Close", 680).OpenAsync();
     }
 

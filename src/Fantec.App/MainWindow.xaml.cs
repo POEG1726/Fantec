@@ -84,6 +84,13 @@ public sealed partial class MainWindow : Window
         {
             if (e.InputDevice == FocusInputDeviceKind.Keyboard && e.Direction != FocusNavigationDirection.None) e.TryCancel();
         };
+        // Focus can still arrive "by keyboard", e.g. a dialog closed with Enter hands it back to the button that opened it, and
+        // that draws a focus ring. The control takes the same focus again as programmatic, which draws none.
+        FocusManager.GotFocus += (_, e) =>
+        {
+            if (e.NewFocusedElement is Control { FocusState: FocusState.Keyboard } control and not TextBox)
+                DispatcherQueue.TryEnqueue(() => { if (control.FocusState == FocusState.Keyboard) control.Focus(FocusState.Programmatic); });
+        };
         foreach (var bar in new[] { DraftBar, ErrorBar, ConnectionBar, EventBar })
         {
             // A closed InfoBar still takes its margin, so it is collapsed while closed.
@@ -392,12 +399,10 @@ public sealed partial class MainWindow : Window
 
     private async void OnSaveChanges(object sender, RoutedEventArgs e) => await SaveChangesAsync();
 
-    // Saves to the active profile, or else to the first empty one; with neither, the profile menu opens to pick one.
+    // Asks where to save, showing what changed; the dialog already says when a saved profile is replaced.
     private async Task SaveChangesAsync()
     {
-        if (_session.Document.ActiveSlot is { } slot) await SaveSlotAsync(slot, ask: false);
-        else if (_session.Document.Slots.FirstOrDefault(s => !s.HasData) is { } empty) await SaveSlotAsync(empty.Index);
-        else ProfileFlyout.ShowAt(ProfileButton);
+        if (await SaveDialog.AskAsync(_session, Root.XamlRoot) is { } slot) await SaveSlotAsync(slot, ask: false);
     }
 
     private void OnSearchKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)

@@ -106,7 +106,7 @@
                         </Flyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
-                <!-- Shown while the setup differs from its saved profile; a click saves it, like Ctrl+S. -->
+                <!-- Shown while the setup differs from its saved profile; a click opens the save dialog, like Ctrl+S. -->
                 <Button x:Name="UnsavedButton" Margin="8,0,0,0" Height="30" Padding="10,0,10,0" CornerRadius="15" BorderThickness="0" VerticalAlignment="Center"
                         Visibility="Collapsed" Click="OnSaveChanges" SizeChanged="OnTitleBarSizeChanged" AutomationProperties.Name="Save unsaved changes">
                     <Button.Resources>

@@ -179,9 +179,6 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public Task<Snapshot> GetSnapshotAsync(CancellationToken ct = default) =>
         CallAsync<Snapshot>("getSnapshot", null, ct);
 
-    public Task<TelemetryFrame> GetTelemetryAsync(CancellationToken ct = default) =>
-        CallAsync<TelemetryFrame>("getTelemetry", null, ct);
-
     public Task<History> GetHistoryAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
         CallAsync<History>("getHistory", new() { Ids = ids }, ct);
 

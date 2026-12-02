@@ -300,31 +300,6 @@ public sealed class SimulatorBackend : IControlBackend
         }
     }
 
-    private double CpuLoad => _cpuSpike ? 1.95 : .24 + .10 * Math.Sin(_seconds / 39);
-    private double GpuLoad => .25 + .10 * Math.Sin(_seconds / 53 + .8);
-
-    public IReadOnlyList<SensorReading> ReadWithTelemetry(bool forSnapshot, out IReadOnlyList<TelemetryReading> telemetry)
-    {
-        var cpu = Math.Min(1, CpuLoad);
-        var gpu = GpuLoad;
-        var noise = Math.Sin(_seconds * 1.17);
-        var clock = 2900 + 2100 * cpu;
-        telemetry =
-        [
-            new("power.cpu.package", "CPU Package", "CPU", TelemetryKind.Power, Math.Round(11 + 53 * CpuLoad + .25 * noise, 2)),
-            new("clock.cpu.core1", "CPU Core #1", "CPU", TelemetryKind.Clock, Math.Round(clock + 7 * noise)),
-            new("clock.cpu.core2", "CPU Core #2", "CPU", TelemetryKind.Clock, Math.Round(clock - 17 - 7 * noise)),
-            new("clock.cpu.core1.effective", "CPU Core #1 (Effective)", "CPU", TelemetryKind.Clock, Math.Round(clock * (.15 + .8 * cpu) + 3 * noise)),
-            new("clock.cpu.core2.effective", "CPU Core #2 (Effective)", "CPU", TelemetryKind.Clock, Math.Round(clock * (.13 + .8 * cpu) - 3 * noise)),
-            new("load.cpu.total", "CPU Total", "CPU", TelemetryKind.Load, Math.Round(100 * cpu, 2)),
-            new("power.gpu.board", "GPU Board", "GPU", TelemetryKind.Power, Math.Round(15 + 135 * gpu + .35 * noise, 2)),
-            new("clock.gpu.core", "GPU Core", "GPU", TelemetryKind.Clock, Math.Round(550 + 2400 * gpu + 5 * noise)),
-            new("clock.gpu.memory", "GPU Memory", "GPU", TelemetryKind.Clock, Math.Round(875 + 1350 * gpu + 3 * noise)),
-            new("load.gpu.core", "GPU Core Load", "GPU", TelemetryKind.Load, Math.Round(100 * gpu, 2))
-        ];
-        return ReadSensors();
-    }
-
     private void AdvanceTemperatures(double step)
     {
         const double ambient = 24;
@@ -332,8 +307,8 @@ public sealed class SimulatorBackend : IControlBackend
         var pumpFlow = Flow(1);
         var gpuFlow = (Flow(2) + Flow(3)) / 2;
         var caseFlow = (Flow(4) + Flow(5) + Flow(6) + Flow(7) + Flow(8)) / 5;
-        var cpuLoad = CpuLoad;
-        var gpuLoad = GpuLoad;
+        var cpuLoad = _cpuSpike ? 1.95 : .24 + .10 * Math.Sin(_seconds / 39);
+        var gpuLoad = .25 + .10 * Math.Sin(_seconds / 53 + .8);
         var board = ambient + (8 + 5 * gpuLoad + 2 * cpuLoad) / (.8 + .85 * caseFlow);
         var coolant = ambient + (4 + 13 * cpuLoad) / (.8 + .65 * pumpFlow + .25 * cpuFlow);
         var cpu = _temperature[3] + (5 + 49 * cpuLoad) / (.82 + .60 * cpuFlow + .42 * pumpFlow);

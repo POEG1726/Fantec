@@ -44,23 +44,12 @@ public sealed class PipeTests
 
                 var live = await CliAsync(pipe, ct, "--json", "get-snapshot");
                 Assert.True(live.GetProperty("simulated").GetBoolean());
-                Assert.False(live.TryGetProperty("telemetry", out _));
-                var telemetry = await CliAsync(pipe, ct, "--json", "get-telemetry");
-                Assert.True(telemetry.GetProperty("sequence").GetInt64() > 0);
-                Assert.Contains(telemetry.GetProperty("readings").EnumerateArray(), item => item.GetProperty("kind").GetString() == "Power");
-                var humanTelemetry = await CliTextAsync(pipe, ct, "get-telemetry");
-                Assert.Contains(" MHz", humanTelemetry);
-                Assert.Contains(" W", humanTelemetry);
-                Assert.Contains(" %", humanTelemetry);
                 var exported = Path.Combine(data, "export.json");
                 await CliAsync(pipe, ct, "--json", "export-file", exported);
                 Assert.True(File.Exists(exported));
                 await VerifyAclAndAnonymousImpersonationAsync(pipe, data, exported, ct);
                 await CliAsync(pipe, ct, "--json", "-c", exported);
                 await CliAsync(pipe, ct, "--json", "-r");
-
-                await using var directMcp = new FantecClient(ClientKind.Mcp, pipe);
-                Assert.NotEmpty((await directMcp.GetTelemetryAsync(ct)).Readings);
 
                 using (var mcp = Child.Start("Fantec.Cli", "fantec", ["--pipe", pipe, "mcp"]))
                 {
@@ -71,9 +60,6 @@ public sealed class PipeTests
                     var names = tools.GetProperty("result").GetProperty("tools").EnumerateArray()
                         .Select(x => x.GetProperty("name").GetString()).ToArray();
                     Assert.Contains("getSnapshot", names);
-                    var telemetryTool = tools.GetProperty("result").GetProperty("tools").EnumerateArray()
-                        .Single(tool => tool.GetProperty("name").GetString() == "getTelemetry");
-                    Assert.True(telemetryTool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
                     Assert.Contains("startCalibration", names);
                     Assert.DoesNotContain("updateSettings", names);
                     Assert.DoesNotContain("shutdown", names);
@@ -81,8 +67,6 @@ public sealed class PipeTests
 
                     var read = await RpcAsync(mcp, Tool(3, "getSnapshot", "{}"), ct);
                     Assert.True(read.GetProperty("result").GetProperty("structuredContent").GetProperty("simulated").GetBoolean());
-                    var power = await RpcAsync(mcp, Tool(7, "getTelemetry", "{}"), ct);
-                    Assert.NotEmpty(power.GetProperty("result").GetProperty("structuredContent").GetProperty("readings").EnumerateArray());
                     var boost = await RpcAsync(mcp, Tool(5, "boost", """{"duty":80,"seconds":20}"""), ct);
                     Assert.False(boost.GetProperty("result").TryGetProperty("isError", out var error) && error.GetBoolean());
                 }
@@ -185,17 +169,12 @@ public sealed class PipeTests
 
     private static async Task<JsonElement> CliAsync(string pipe, CancellationToken ct, params string[] args)
     {
-        using var json = JsonDocument.Parse(await CliTextAsync(pipe, ct, args));
-        return json.RootElement.Clone();
-    }
-
-    private static async Task<string> CliTextAsync(string pipe, CancellationToken ct, params string[] args)
-    {
         using var child = Child.Start("Fantec.Cli", "fantec", ["--pipe", pipe, .. args]);
         var output = child.Process.StandardOutput.ReadToEndAsync(ct);
         await child.Process.WaitForExitAsync(ct);
         Assert.True(child.Process.ExitCode == 0, await child.Errors);
-        return await output;
+        using var json = JsonDocument.Parse(await output);
+        return json.RootElement.Clone();
     }
 
     private static async Task<JsonElement> RpcAsync(Child child, string message, CancellationToken ct)

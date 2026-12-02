@@ -5,7 +5,6 @@ Start the simulator and use the same pipe name on the server and clients.
 ```powershell
 Fantec.Service.exe --simulate --demo --data-dir .\fantec-data --pipe fantec-demo
 fantec --pipe fantec-demo get-snapshot
-fantec --pipe fantec-demo --json get-telemetry
 fantec --pipe fantec-demo --json get-document
 ```
 
@@ -17,7 +16,7 @@ Run `fantec --help` for command arguments. Document objects use the same shape a
 
 | Task | Commands |
 | --- | --- |
-| Inspect state | `get-document`, `get-snapshot`, `get-telemetry`, `get-history [ids...]`, `get-events [max]` |
+| Inspect state | `get-document`, `get-snapshot`, `get-history [ids...]`, `get-events [max]` |
 | Edit state | `upsert-fan <fan.json>`, `upsert-curve <curve.json>`, `delete-curve <id>`, `upsert-custom-sensor <sensor.json>`, `delete-custom-sensor <id>`, `update-settings <settings.json>`, `evaluate-curve <curve.json> <temperature>` |
 | Recover edits | `undo`, `redo`, `discard-draft`, `restore-last-unsaved`, `dismiss-draft-notice` |
 | Manage profiles | `save-slot <index> [--overwrite]`, `load-slot <index>`, `rename-slot <index> <name>`, `clear-slot <index>`, `add-slot` |
@@ -27,8 +26,6 @@ Run `fantec --help` for command arguments. Document objects use the same shape a
 | Plan a BIOS export | `get-bios-targets`, `plan-bios-export <targetId> <assignments.json> [base-image.bin]` |
 
 Temperatures are in Celsius, duties are percentages and durations are in seconds. Pass zero seconds to clear a boost or a fan override. Use `get-snapshot` to monitor calibration and pairing after starting either operation. A BIOS plan accepts an optional raw `HwmSetupData` buffer and returns the patched copy as `patchedBase64` in JSON.
-
-`get-telemetry` returns CPU and GPU power in watts, clocks in MHz, and load in percent. CPU effective clocks appear when the backend exposes them. The JSON response contains `sequence`, `when`, and `readings`. Each reading has `id`, `name`, `group`, `kind`, and a `value` when available. Match `sequence` and `when` to the snapshot from the same sample. The service collects telemetry on demand alongside the normal readings, with the same freshness policy as `get-snapshot` and the regular sampling cadence during calibration or pairing.
 
 | Compatibility switch | Behavior |
 | --- | --- |
@@ -52,7 +49,7 @@ MCP is always available to anyone who can use the CLI. Configure the MCP client 
 }
 ```
 
-Use `tools/list` to discover the camel-case tools and their schemas. `getDocument` returns object IDs and `getSnapshot` returns current fan and temperature readings. Call the read-only `getTelemetry` with `{}` for power, clocks and load. For example, call `getHistory` with `{"ids":["temp.cpu.package"]}`, or call `boost` with `{"duty":80,"seconds":120}`. For a populated slot, `saveSlot` also requires `"overwrite":true`.
+Use `tools/list` to discover the camel-case tools and their schemas. `getDocument` returns object IDs and `getSnapshot` returns current readings. For example, call `getHistory` with `{"ids":["temp.cpu.package"]}`, or call `boost` with `{"duty":80,"seconds":120}`. For a populated slot, `saveSlot` also requires `"overwrite":true`.
 
 MCP does not offer settings changes, configuration file transfers or service shutdown. Use the CLI for those. The MCP BIOS operation is a dry run against a supplied buffer. Stdout carries only MCP protocol messages.
 

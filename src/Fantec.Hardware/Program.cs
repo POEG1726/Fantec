@@ -25,7 +25,7 @@ internal static class Program
             {
                 reply = request.Operation switch
                 {
-                    "read" => backend.Read(request.Force, request.ForSnapshot, request.IncludeTelemetry),
+                    "read" => backend.Read(request.Force, request.ForSnapshot),
                     "setDuty" => backend.SetDuty(request.FanId, request.Duty),
                     "restore" => backend.Restore(),
                     "configurePolling" when request.Polling is { } settings => backend.ConfigurePolling(settings),

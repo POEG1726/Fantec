@@ -48,28 +48,25 @@ public sealed class ControlEngine
     public DocumentStore Store { get; }
     public Document Document => Store.Current;
     public Snapshot Snapshot { get; private set; } = new();
-    public TelemetryFrame? Telemetry { get; private set; }
     public IReadOnlyList<SensorReading> RawSensors => rawSensors;
     public bool Paused { get; private set; }
     public bool DiscoveringTachometers => discoveryWindows.Count != 0;
     public bool AssistedWorkRunning => calibration?.IsRunning == true || pairing?.IsRunning == true;
     public bool NeedsSnapshotRefresh => !suspended && !AssistedWorkRunning && backend.SnapshotReadNeeded;
-    public bool NeedsTelemetry => !suspended && (Telemetry is null || NeedsSnapshotRefresh);
     public event Action<Document>? DocumentChanged;
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<EventEntry>? EventLogged;
 
-    public void Tick(TimeSpan elapsed, bool refreshSnapshot = false, bool includeTelemetry = false)
+    public void Tick(TimeSpan elapsed, bool refreshSnapshot = false)
     {
         if (suspended) return;
         var now = clock.GetUtcNow();
         backend.Advance(elapsed);
         var snapshotDue = now.AddMilliseconds(20) >= nextSnapshot;
         IReadOnlyList<SensorReading>? readings = null;
-        IReadOnlyList<TelemetryReading>? telemetry = null;
         if (snapshotDue)
         {
-            telemetry = ReadSensors(forSnapshot: refreshSnapshot, includeTelemetry: includeTelemetry);
+            ReadSensors(forSnapshot: refreshSnapshot);
             readings = sensors.Evaluate(rawSensors, Document, now);
         }
         var assisted = AssistedWorkRunning;
@@ -114,16 +111,14 @@ public sealed class ControlEngine
 
         if (readings is null) return;
         if (!Paused && !assisted) ApplyProfileRule(now);
-        Publish(now, readings, assisted, telemetry);
+        Publish(now, readings, assisted);
     }
 
     public void RefreshSensors() => ReadSensors(force: false);
 
-    private IReadOnlyList<TelemetryReading>? ReadSensors(bool force = false, bool forSnapshot = false, bool includeTelemetry = false)
+    private void ReadSensors(bool force = false, bool forSnapshot = false)
     {
-        IReadOnlyList<TelemetryReading>? telemetry = null;
-        var readings = includeTelemetry ? backend.ReadWithTelemetry(forSnapshot, out telemetry)
-            : forSnapshot ? backend.ReadSnapshotSensors() : force ? backend.RefreshSensors() : backend.ReadSensors();
+        var readings = forSnapshot ? backend.ReadSnapshotSensors() : force ? backend.RefreshSensors() : backend.ReadSensors();
         var now = clock.GetUtcNow();
         var pairs = DiscoveryPairs(readings, now);
         Store.DiscoverFans(backend.Fans, pairs);
@@ -135,7 +130,6 @@ public sealed class ControlEngine
             nextStorage = now.AddSeconds(Document.Settings.StorageIntervalSeconds);
         }
         rawSensors = readings.Where(x => !IsStorage(x)).Concat(storage).ToArray();
-        return telemetry;
     }
 
     private Dictionary<string, string> DiscoveryPairs(IReadOnlyList<SensorReading> readings, DateTimeOffset now)
@@ -385,8 +379,7 @@ public sealed class ControlEngine
         }
     }
 
-    private void Publish(DateTimeOffset now, IReadOnlyList<SensorReading> readings, bool assisted = false,
-        IReadOnlyList<TelemetryReading>? telemetry = null)
+    private void Publish(DateTimeOffset now, IReadOnlyList<SensorReading> readings, bool assisted = false)
     {
         var doc = Document;
         var read = readings.ToDictionary(x => x.Id);
@@ -495,9 +488,6 @@ public sealed class ControlEngine
             Sensors = readings, Curves = doc.Curves.Select(curve => curveReadings[curve.Id]).ToArray(),
             Calibration = calibration?.Progress ?? new(), Pairing = pairing?.Progress ?? new()
         };
-        if (telemetry is not null && doc.Settings.DisabledSources.Count != 0)
-            telemetry = telemetry.Where(reading => !doc.Settings.DisabledSources.Contains(reading.Group, StringComparer.OrdinalIgnoreCase)).ToArray();
-        Telemetry = telemetry is null ? null : new(Snapshot.Sequence, Snapshot.When, telemetry);
         // History stays at one sample per second, whatever the update interval.
         if (now - lastHistory >= TimeSpan.FromSeconds(0.95))
         {

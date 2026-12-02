@@ -26,8 +26,7 @@ internal sealed class ServiceHost : IDisposable
     private readonly PipeSecurity security;
     private readonly StartupReconciler? startup;
     private readonly Func<Task>? requestWindowsStop;
-    private TaskCompletionSource<SnapshotRead>? snapshotRefresh;
-    private bool telemetryRequested;
+    private TaskCompletionSource<Snapshot>? snapshotRefresh;
 
     public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null,
         StartupReconciler? startup = null, Func<Task>? requestWindowsStop = null)
@@ -175,13 +174,11 @@ internal sealed class ServiceHost : IDisposable
                     var refresh = waiting is not null && engine.NeedsSnapshotRefresh;
                     var previous = engine.Snapshot.Sequence;
                     // Use the normal engine read slot and timeout, even with several waiting clients.
-                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh, telemetryRequested);
-                    if (waiting is not null && (engine.Snapshot.Sequence != previous ||
-                        !refresh && (!telemetryRequested || !engine.NeedsTelemetry)))
+                    engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh);
+                    if (waiting is not null && (engine.Snapshot.Sequence != previous || !refresh))
                     {
                         snapshotRefresh = null;
-                        telemetryRequested = false;
-                        waiting.SetResult(new(engine.Snapshot, engine.Telemetry));
+                        waiting.SetResult(engine.Snapshot);
                     }
                 }
             }
@@ -222,7 +219,7 @@ internal sealed class ServiceHost : IDisposable
                 try { request = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeRequest>()); }
                 catch (JsonException) { break; }
                 if (request is null) break;
-                Task<SnapshotRead>? refresh;
+                Task<Snapshot>? refresh;
                 lock (gate)
                 {
                     if (Handle(session, request, out refresh) is { } reply)
@@ -275,7 +272,7 @@ internal sealed class ServiceHost : IDisposable
             if (session.Kind is not null) session.Send(push);
     }
 
-    private Packet? Handle(Session session, PipeRequest request, out Task<SnapshotRead>? refresh, SnapshotRead? sample = null)
+    private Packet? Handle(Session session, PipeRequest request, out Task<Snapshot>? refresh, Snapshot? sample = null)
     {
         refresh = null;
         try
@@ -288,10 +285,8 @@ internal sealed class ServiceHost : IDisposable
                 session.Kind = kind;
                 return Reply(request, true);
             }
-            if (sample is null && (request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh ||
-                request.Method == "getTelemetry" && engine.NeedsTelemetry))
+            if (sample is null && request.Method == "getSnapshot" && engine.NeedsSnapshotRefresh)
             {
-                telemetryRequested |= request.Method == "getTelemetry";
                 refresh = (snapshotRefresh ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
                 return null;
             }
@@ -316,14 +311,13 @@ internal sealed class ServiceHost : IDisposable
         }
     }
 
-    private JsonElement Dispatch(Session session, string method, PipeArguments a, SnapshotRead? sample)
+    private JsonElement Dispatch(Session session, string method, PipeArguments a, Snapshot? sample)
     {
         var store = engine.Store;
         return method switch
         {
             "getDocument" => Element(engine.Document),
-            "getSnapshot" => Element(sample?.Snapshot ?? engine.Snapshot),
-            "getTelemetry" => Element(TelemetryResult(sample)),
+            "getSnapshot" => Element(sample ?? engine.Snapshot),
             "getHistory" => Element(engine.GetHistory(Required(a.Ids, "ids"))),
             "getEvents" => Element(engine.Events(a.Max ?? 100)),
             "upsertFan" => Element(engine.UpsertFan(Required(a.Fan, "fan"))),
@@ -368,12 +362,6 @@ internal sealed class ServiceHost : IDisposable
             "shutdown" => Element(true),
             _ => throw new FantecException(ErrorCode.NotFound, $"Unknown method '{method}'.")
         };
-    }
-
-    private TelemetryFrame TelemetryResult(SnapshotRead? sample)
-    {
-        var snapshot = sample?.Snapshot ?? engine.Snapshot;
-        return (sample is null ? engine.Telemetry : sample.Telemetry) ?? new(snapshot.Sequence, snapshot.When, []);
     }
 
     private JsonElement ImportFanControl(Session session, PipeArguments arguments)
@@ -426,7 +414,6 @@ internal sealed class ServiceHost : IDisposable
     }
 
     private sealed record Packet(PipeMessage Message, bool Shutdown = false);
-    private sealed record SnapshotRead(Snapshot Snapshot, TelemetryFrame? Telemetry);
 
     private sealed class Session(NamedPipeServerStream pipe, CancellationToken ct)
     {

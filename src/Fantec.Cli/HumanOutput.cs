@@ -10,7 +10,6 @@ internal static class HumanOutput
     public static string Format(JsonElement result, Command command, IReadOnlyList<Fan> fans) => command.Method switch
     {
         "getSnapshot" => SnapshotText(Read<Snapshot>(result), fans),
-        "getTelemetry" => TelemetryText(Read<TelemetryFrame>(result)),
         "getHistory" => HistoryText(Read<History>(result)),
         "getEvents" => EventText(Read<IReadOnlyList<EventEntry>>(result)),
         "evaluateCurve" => result.ValueKind == JsonValueKind.Null ? "Curve output unavailable." : $"Curve output {result.GetDouble():0.###}",
@@ -63,29 +62,6 @@ internal static class HumanOutput
             text.AppendLine($"Pairing {snapshot.Pairing.Percent:0.#}%  {(snapshot.Pairing.CurrentFanId is { } fanId ? Label(fanId) : "")}");
         foreach (var pair in snapshot.Pairing.Results)
             text.AppendLine($"  {Label(pair.FanId)}  {pair.SpeedSensorId ?? "unpaired"}  {pair.Confidence:P0}");
-        return text.ToString().TrimEnd();
-    }
-
-    private static string TelemetryText(TelemetryFrame frame)
-    {
-        StringBuilder text = new();
-        text.AppendLine($"Telemetry sample {frame.Sequence}  {frame.When:O}");
-        if (frame.Readings.Count == 0) text.AppendLine("No telemetry available.");
-        foreach (var group in frame.Readings.GroupBy(reading => reading.Group))
-        {
-            text.AppendLine(group.Key);
-            foreach (var reading in group)
-            {
-                var unit = reading.Kind switch
-                {
-                    TelemetryKind.Power => " W",
-                    TelemetryKind.Clock => " MHz",
-                    TelemetryKind.Load => " %",
-                    _ => ""
-                };
-                text.AppendLine($"  {reading.Name,-24} {Value(reading.Value, unit),12}  {reading.Id}");
-            }
-        }
         return text.ToString().TrimEnd();
     }
 

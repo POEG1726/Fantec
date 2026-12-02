@@ -60,13 +60,6 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
     public IReadOnlyList<SensorReading> RefreshSensors() => Read(force: true).Sensors ?? [];
     public IReadOnlyList<SensorReading> ReadSnapshotSensors() => Read(forSnapshot: true).Sensors ?? [];
 
-    public IReadOnlyList<SensorReading> ReadWithTelemetry(bool forSnapshot, out IReadOnlyList<TelemetryReading> telemetry)
-    {
-        var reply = Read(forSnapshot: forSnapshot, includeTelemetry: true);
-        telemetry = reply.Telemetry ?? [];
-        return reply.Sensors ?? [];
-    }
-
     public bool SnapshotReadNeeded
     {
         get
@@ -77,13 +70,13 @@ public sealed class HardwareProcessBackend : IControlBackend, IDisposable
         }
     }
 
-    private HardwareReply Read(bool force = false, bool forSnapshot = false, bool includeTelemetry = false)
+    private HardwareReply Read(bool force = false, bool forSnapshot = false)
     {
         lock (_gate)
         {
             var started = TimeProvider.System.GetTimestamp();
             HardwareReply? reply = null;
-            try { reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot, IncludeTelemetry: includeTelemetry)); }
+            try { reply = Send(new HardwareRequest("read", Force: force, ForSnapshot: forSnapshot)); }
             catch (FanControlException) { }
             if (reply is null)
                 return _lastRead;

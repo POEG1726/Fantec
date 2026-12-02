@@ -37,7 +37,7 @@ internal sealed class LhmBackend : IDisposable
         return State();
     }
 
-    public HardwareReply Read(bool force = false, bool forSnapshot = false, bool includeTelemetry = false)
+    public HardwareReply Read(bool force = false, bool forSnapshot = false)
     {
         var parts = Flatten(_computer.Hardware).Where(Include).ToArray();
         var active = _owned.Keys.ToArray();
@@ -78,36 +78,7 @@ internal sealed class LhmBackend : IDisposable
             }).ToArray();
         var oldestAge = _polling.OldestNonStorageAge(parts.Where(part => part.HardwareType != HardwareType.Storage &&
             !IsDisabled(part, _polling.Settings)).Select(part => part.Identifier.ToString()));
-        return State(fans, readings) with
-        {
-            OldestNonStorageAgeSeconds = oldestAge,
-            Telemetry = includeTelemetry ? ReadTelemetry(sensors) : null
-        };
-    }
-
-    private static TelemetryReading[] ReadTelemetry(IEnumerable<ISensor> sensors)
-    {
-        var readings = new List<TelemetryReading>();
-        var labels = new List<HardwareSensorLabel>();
-        foreach (var sensor in sensors)
-        {
-            var kind = sensor.SensorType switch
-            {
-                SensorType.Power => TelemetryKind.Power,
-                SensorType.Clock => TelemetryKind.Clock,
-                SensorType.Load => TelemetryKind.Load,
-                _ => (TelemetryKind?)null
-            };
-            if (kind is null) continue;
-            var group = Group(sensor.Hardware);
-            if (!TelemetrySensors.Includes(group, kind.Value, sensor.Name)) continue;
-
-            var id = Id(sensor);
-            readings.Add(new(id, sensor.Name, group, kind.Value, Finite(sensor.Value)));
-            labels.Add(new(id, sensor.Hardware.Identifier.ToString(), sensor.Hardware.Name, sensor.Name));
-        }
-        var names = SensorNames.FormatHardwareNames(labels);
-        return readings.Select(reading => reading with { Name = names[reading.Id] }).ToArray();
+        return State(fans, readings) with { OldestNonStorageAgeSeconds = oldestAge };
     }
 
     public HardwareReply SetDuty(string? fanId, double? duty)

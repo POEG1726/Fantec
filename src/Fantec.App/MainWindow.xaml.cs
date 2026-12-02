@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     private bool _setupShown, _trayChecked;
     private Button _page = null!;                 // rail button of the page on show
     private string? _slotKey;
+    private bool _wasConnected;
 
     public MainWindow(IFantecClient client)
     {
@@ -57,7 +58,8 @@ public sealed partial class MainWindow : Window
         _session.ConnectionChanged += () =>
         {
             ConnectionBar.IsOpen = !_session.Connected;
-            if (_session.Hidden && !_session.Connected) Application.Current.Exit();   // Quit in the tray stopped the service
+            _wasConnected |= _session.Connected;
+            if (_session.Hidden && _wasConnected && !_session.Connected) Application.Current.Exit();   // Quit in the tray stopped the service
         };
         _session.Failed += message => { ErrorBar.Message = message; ErrorBar.IsOpen = true; };
         _session.EventLogged += e =>
@@ -98,6 +100,28 @@ public sealed partial class MainWindow : Window
         };
         Closed += async (_, _) => await client.DisposeAsync();
         Select(HomeButton);
+    }
+
+    /// <summary>
+    /// Started by the tray at sign-in: the window is shown off screen without focus, so its content loads and connects,
+    /// and hidden as soon as it has loaded. The tray then opens it at once.
+    /// </summary>
+    public void StartInBackground()
+    {
+        _ = _session.SetHiddenAsync(true);
+        var place = AppWindow.Position;
+        AppWindow.IsShownInSwitchers = false;
+        AppWindow.Move(new PointInt32(-32000, -32000));
+        Root.Loaded += OnFirstLoad;
+        AppWindow.Show(false);
+
+        void OnFirstLoad(object sender, RoutedEventArgs e)
+        {
+            Root.Loaded -= OnFirstLoad;
+            AppWindow.Hide();
+            AppWindow.Move(place);
+            AppWindow.IsShownInSwitchers = true;
+        }
     }
 
     private async Task StartServiceAsync()

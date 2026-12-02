@@ -28,4 +28,18 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
     <ProjectReference Include="../Fantec.Client/Fantec.Client.csproj" />
   </ItemGroup>
+
+  <!-- Settings > About shows which build is installed: the commit (with -dirty for uncommitted changes) and the build time. -->
+  <Target Name="StampBuildId" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git describe --always --dirty --abbrev=7" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="FantecCommit" />
+    </Exec>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>BuildId</_Parameter1>
+        <_Parameter2>$(FantecCommit) $([System.DateTime]::Now.ToString("yyyy-MM-dd HH:mm"))</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
 </Project>

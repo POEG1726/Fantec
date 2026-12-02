@@ -80,7 +80,8 @@ internal static class Program
             {
                 _autostart = false;
                 if (!document.Settings.StartWithWindows) { PostMessage(_hwnd, WM_DESTROY, 0, 0); return; }
-                if (!document.Settings.StartMinimized) OpenApp();
+                // Otherwise the window starts hidden and ready, so the first open from the tray is instant.
+                OpenApp(document.Settings.StartMinimized ? "--background" : "");
             }
             PostMessage(_hwnd, RefreshMessage, 0, 0);
         }
@@ -210,10 +211,10 @@ internal static class Program
         }
     }
 
-    private static void OpenApp()
+    private static void OpenApp(string arguments = "")
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fantec.App.exe");
-        if (File.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+        if (File.Exists(path)) Process.Start(new ProcessStartInfo(path, arguments) { UseShellExecute = true })?.Dispose();
     }
 
     private static void Add(uint id, nint icon, string tip) => Send(NIM_ADD, id, icon, tip);

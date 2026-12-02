@@ -22,7 +22,7 @@ public sealed partial class SensorPanel : UserControl
     private readonly Button _new = new() { Content = "New custom sensor", Style = (Style)Application.Current.Resources["SmallAccentButton"] };
     private readonly StackPanel _form = new() { Spacing = 6 };
     private readonly StackPanel _list = new() { Spacing = 0 };
-    private readonly List<(SensorReading Sensor, TextBlock Name, TextBlock Value, TextBlock Range, Button Action)> _rows = [];
+    private readonly List<Row> _rows = [];
 
     private Mode _mode;
     private string? _curveId;
@@ -77,23 +77,23 @@ public sealed partial class SensorPanel : UserControl
             var grid = new Grid();
             grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-            var scroll = new ScrollViewer { Content = _list, Padding = new(16, 0, 16, 16) };
+            var scroll = new ScrollViewer { Content = _list, Padding = new(16, 0, 16, 16), Background = Look.Clear };
             Grid.SetRow(scroll, 1);
             grid.Children.Add(top);
             grid.Children.Add(scroll);
             Content = grid;
         }
 
-        _search.TextChanged += (_, _) => Build(true);
+        _search.TextChanged += (_, _) => Build(false);
         _new.Click += (_, _) => StartEdit(null);
-        session.DocumentChanged += () => Build(true);
+        session.DocumentChanged += () => Build(false);
         session.SnapshotChanged += () => Build(false);
         if (page) Browse();
     }
 
     public void Browse() => Enter(Mode.Browse, null);
     /// <summary>The page was shown again: keeps its mode and search, and catches up on what changed while hidden.</summary>
-    public void Refresh() => Build(true);
+    public void Refresh() => Build(false);
     public void FocusSearch() => _search.Focus(FocusState.Programmatic);
     public void PickFor(string curveId) => Enter(Mode.Pick, curveId);
 
@@ -111,7 +111,7 @@ public sealed partial class SensorPanel : UserControl
         };
         _new.Visibility = mode == Mode.Browse ? Visibility.Visible : Visibility.Collapsed;
         if (mode == Mode.Edit) BuildForm();
-        Build(true);
+        Build(false);
         _search.Focus(FocusState.Programmatic);
     }
 
@@ -131,15 +131,17 @@ public sealed partial class SensorPanel : UserControl
         _ => "",
     };
 
+    // Rows are rebuilt only when the listed sensors change; values, actions and the mode's buttons are updated in place,
+    // so opening the picker shows rows built earlier at once. The first build happens even while hidden, as a warm-up.
     private void Build(bool force)
     {
-        if (Visibility != Visibility.Visible) return;
+        if (Visibility != Visibility.Visible && _rows.Count > 0) return;
         var needle = _search.Text.Trim();
         var sensors = _session.Snapshot.Sensors
             .Where(s => s.Kind == SensorKind.Temperature && (_mode != Mode.Edit || s.Id != _editId))
             .Where(s => needle.Length == 0 || (_session.SensorName(s.Id) + " " + s.Group).Contains(needle, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        var signature = string.Join('|', sensors.Select(s => s.Id));
+        var signature = string.Join('|', sensors.Select(s => s.Id + "=" + _session.SensorName(s.Id)));
         if (!force && signature == _signature) { UpdateRows(sensors); return; }
         _signature = signature;
         _list.Children.Clear();
@@ -158,16 +160,15 @@ public sealed partial class SensorPanel : UserControl
     {
         var grid = RowGrid();
         grid.Height = 40;
+        grid.Background = Look.Clear;            // the gaps between columns take the wheel too
         var name = new TextBlock { Style = (Style)Application.Current.Resources["BodyText"], Text = _session.SensorName(sensor.Id) };
         var value = new TextBlock { Style = (Style)Application.Current.Resources["StrongText"], HorizontalAlignment = HorizontalAlignment.Right };
         var range = new TextBlock { Style = (Style)Application.Current.Resources["StrongText"], HorizontalAlignment = HorizontalAlignment.Right };
-        var active = Active(sensor.Id);
         var action = new Button
         {
-            Content = ActionName(active), FontSize = 13, Padding = new(0, 3, 0, 3), HorizontalAlignment = HorizontalAlignment.Stretch,
-            Style = active ? (Style)Application.Current.Resources["AccentButtonStyle"] : (Style)Application.Current.Resources["DefaultButtonStyle"],
+            FontSize = 13, Height = 28, Padding = new(0), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(action, ActionName(active) + " " + name.Text);
         action.Click += (_, _) => _ = ActAsync(sensor.Id);
         var more = new Button { Style = (Style)Application.Current.Resources["QuietButton"], Content = new FontIcon { Glyph = "", FontSize = 14 }, Padding = new(0), Width = 32, Height = 30 };
         AutomationProperties.SetName(more, "More for " + name.Text);
@@ -179,11 +180,18 @@ public sealed partial class SensorPanel : UserControl
         grid.Children.Add(name);
         grid.Children.Add(value);
         grid.Children.Add(range);
-        if (_mode != Mode.Browse) grid.Children.Add(action);
-        if (_mode == Mode.Browse) grid.Children.Add(more);
+        grid.Children.Add(action);
+        grid.Children.Add(more);
         _list.Children.Add(grid);
-        _rows.Add((sensor, name, value, range, action));
-        Fill(sensor, value, range);
+        var row = new Row(sensor.Id, name, value, range, action, more);
+        _rows.Add(row);
+        Fill(row, sensor);
+    }
+
+
+    private sealed record Row(string Id, TextBlock Name, TextBlock Value, TextBlock Range, Button Action, Button More)
+    {
+        public bool? Active { get; set; }
     }
 
     // Name, current value, min / max since reset, action, more.
@@ -237,14 +245,26 @@ public sealed partial class SensorPanel : UserControl
 
     private void UpdateRows(List<SensorReading> sensors)
     {
-        for (var i = 0; i < _rows.Count && i < sensors.Count; i++) Fill(sensors[i], _rows[i].Value, _rows[i].Range);
+        var readings = sensors.ToDictionary(s => s.Id);     // rows are in group order, not snapshot order
+        foreach (var row in _rows) if (readings.TryGetValue(row.Id, out var reading)) Fill(row, reading);
         if (_mode == Mode.Edit) UpdateSourcesText();
     }
 
-    private void Fill(SensorReading s, TextBlock value, TextBlock range)
+    private void Fill(Row row, SensorReading s)
     {
-        value.Text = _session.Temperature(s.Value);
-        range.Text = $"{_session.TemperatureShort(s.Min)} – {_session.Temperature(s.Max)}";
+        Set(row.Value, _session.Temperature(s.Value));
+        Set(row.Range, $"{_session.TemperatureShort(s.Min)} – {_session.Temperature(s.Max)}");
+        var browse = _mode == Mode.Browse;
+        row.Action.Visibility = browse ? Visibility.Collapsed : Visibility.Visible;
+        row.More.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
+        var active = !browse && Active(s.Id);
+        if (row.Active == active && (string?)row.Action.Content == ActionName(active)) return;
+        row.Active = active;
+        row.Action.Content = ActionName(active);
+        row.Action.Style = (Style)Application.Current.Resources[active ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        AutomationProperties.SetName(row.Action, ActionName(active) + " " + row.Name.Text);
+
+        static void Set(TextBlock block, string text) { if (block.Text != text) block.Text = text; }
     }
 
     private async Task ActAsync(string id)

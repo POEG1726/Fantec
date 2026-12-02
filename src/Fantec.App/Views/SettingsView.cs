@@ -12,14 +12,14 @@ namespace Fantec.App.Views;
 public sealed partial class SettingsView : UserControl
 {
     private readonly Session _session;
-    private readonly StackPanel _stack = new() { Spacing = 12, MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Padding = new(16, 0, 16, 24) };
+    private readonly StackPanel _stack = new() { Spacing = 12, MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Padding = new(18, 14, 18, 24) };   // same edges as Home
     private Settings? _shown;
     private int _saving;                       // own saves in flight; the service may push them back before the reply
 
     public SettingsView(Session session)
     {
         _session = session;
-        Content = new ScrollViewer { Content = _stack };
+        Content = new ScrollViewer { Content = _stack, Background = Look.Clear };
         session.DocumentChanged += () => { if (Visibility == Visibility.Visible) Refresh(); };
     }
 
@@ -165,6 +165,13 @@ public sealed partial class SettingsView : UserControl
 
         var about = Section("About");
         about.Children.Add(FormRow.Note($"Fantec {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}. An open source alternative to Fan Control for Windows."));
+        var build = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "BuildId")?.Value;
+        var buildText = new TextBlock
+        {
+            Text = "Build " + (string.IsNullOrWhiteSpace(build) ? "unknown" : build.Trim()),
+            Style = (Style)Application.Current.Resources["SubText"], IsTextSelectionEnabled = true,
+        };
+        about.Children.Add(buildText);
         about.Children.Add(FormRow.Note("Fantec is not affiliated with Fan Control or any hardware vendor. Sensor access uses LibreHardwareMonitor (MPL-2.0) and the separately installed PawnIO driver."));
         if (_session.Snapshot.Simulated) about.Children.Add(FormRow.Note("This session runs on the simulator. No hardware is read or written."));
     }

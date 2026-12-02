@@ -27,7 +27,7 @@ public static class Sheet
         Grid.SetRow(buttons, 2);
 
         var heading = new TextBlock { Text = title, Style = Style("TitleText"), FontSize = 18, Margin = new(0, 0, 0, 14) };
-        var scroll = new ScrollViewer { Content = content };
+        var scroll = new ScrollViewer { Content = content, Background = Look.Clear };
         Grid.SetRow(scroll, 1);
 
         var body = new Grid();

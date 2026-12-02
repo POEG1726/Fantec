@@ -29,17 +29,20 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if (!Environment.GetCommandLineArgs().Contains("--demo"))
+        var arguments = Environment.GetCommandLineArgs();
+        var background = arguments.Contains("--background");      // the tray at sign-in: load everything, show nothing
+        if (!arguments.Contains("--demo"))
         {
             var main = AppInstance.FindOrRegisterForKey("main");
             if (!main.IsCurrent)
             {
-                await main.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+                if (!background) await main.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
                 Environment.Exit(0);
             }
             main.Activated += (_, _) => Window.DispatcherQueue.TryEnqueue(((MainWindow)Window).BringToFront);
         }
         Window = new MainWindow(ClientFactory.Create());
-        Window.Activate();
+        if (background) ((MainWindow)Window).StartInBackground();
+        else Window.Activate();
     }
 }

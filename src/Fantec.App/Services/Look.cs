@@ -18,6 +18,9 @@ public static class Look
     public static Brush StateText(FanState state) => Get(state switch { FanState.Alert => "FHot", FanState.Firmware => "FSub", _ => "FInk" });
     public static Brush BarFill(FanState state) => Get(state == FanState.Firmware ? "FSub" : "FAccent");
 
+    /// <summary>For scroll viewers and rows: a null background is not hit by the pointer, so the wheel over a gap would miss the list.</summary>
+    public static Brush Clear => new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
     /// <summary>Loaded handler for combo boxes: hides the accent pill the template shows on keyboard focus (its colour cannot be overridden by key).</summary>
     public static void HidePill(object sender, RoutedEventArgs e)
     {

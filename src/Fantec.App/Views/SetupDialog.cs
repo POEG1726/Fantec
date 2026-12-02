@@ -108,7 +108,7 @@ public static class SetupDialog
             grid.Children.Add(spin);
             list.Children.Add(grid);
         }
-        stack.Children.Add(Wheel.Scroll(new ScrollView { Content = list, MaxHeight = 400, Padding = new(0, 0, 14, 0), Background = Look.Clear }));
+        stack.Children.Add(new ScrollViewer { Content = list, MaxHeight = 400, Padding = new(0, 0, 14, 0), Background = Look.Clear });
         return stack;
     }
 

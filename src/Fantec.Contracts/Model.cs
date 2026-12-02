@@ -228,6 +228,7 @@ public sealed record Settings
     public IReadOnlyList<CriticalRule> CriticalRules { get; set; } = [];
     public IReadOnlyList<ProfileRule> ProfileRules { get; set; } = [];
     public IReadOnlyList<TrayIconSetting> TrayIcons { get; set; } = [];
+    public bool VerboseLog { get; init; }              // the service pushes trace lines and the window writes logs\verbose.log
 }
 
 // Full editable state as clients see it.

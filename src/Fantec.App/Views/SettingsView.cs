@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Fantec.App.Controls;
 using Fantec.App.Services;
@@ -123,6 +124,15 @@ public sealed partial class SettingsView : UserControl
             Clipboard.SetContent(package);
         }));
         agents.Children.Add(FormRow.Note("The command line tool is fantec.exe in the program folder. Run fantec --help."));
+
+        var diagnostics = Section("Diagnostics");
+        diagnostics.Children.Add(FormRow.Toggle("Verbose log", s.VerboseLog, v => Save(x => x with { VerboseLog = v }),
+            "Records slow responses and how fans follow your changes, for bug reports. Up to 2 MB."));
+        diagnostics.Children.Add(Row("Log folder", "Open", () =>
+        {
+            Directory.CreateDirectory(_session.LogFolder);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_session.LogFolder}\"") { UseShellExecute = true });
+        }));
 
         var tools = Section("Tools");
         tools.Children.Add(Row("Pause control, the BIOS takes over until resumed", _session.Snapshot.Paused ? "Resume" : "Pause", async () =>

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text;
@@ -26,6 +27,10 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     public event Action<Document>? DocumentChanged;
     public event Action<EventEntry>? EventLogged;
     public event Action<bool>? ConnectionChanged;
+    /// <summary>Verbose log lines from the service, while its VerboseLog setting is on.</summary>
+    public event Action<string>? TraceReceived;
+    /// <summary>One line per finished call: method, arguments, round trip and result. Raised on the calling thread.</summary>
+    public event Action<string>? CallTraced;
 
     public async Task ConnectAsync(CancellationToken ct = default) => await GetConnectionAsync(ct).ConfigureAwait(false);
 
@@ -123,6 +128,7 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
             case "snapshot": Invoke(SnapshotReceived, data.Deserialize(FantecJsonContext.Type<Snapshot>())!); break;
             case "documentChanged": Invoke(DocumentChanged, data.Deserialize(FantecJsonContext.Type<Document>())!); break;
             case "eventLogged": Invoke(EventLogged, data.Deserialize(FantecJsonContext.Type<EventEntry>())!); break;
+            case "trace": Invoke(TraceReceived, data.GetString() ?? ""); break;
         }
     }
 
@@ -148,6 +154,21 @@ public sealed class FantecClient(ClientKind kind = ClientKind.Ui, string pipeNam
     private static FantecException Disconnected() => new(ErrorCode.NotConnected, "The Fantec service is not connected.");
 
     private async Task<TResult> CallAsync<TResult>(string method, PipeArguments? args, CancellationToken ct)
+    {
+        if (CallTraced is null) return await SendAsync<TResult>(method, args, ct).ConfigureAwait(false);
+        var started = Stopwatch.GetTimestamp();
+        var outcome = "ok";
+        try { return await SendAsync<TResult>(method, args, ct).ConfigureAwait(false); }
+        catch (FantecException ex) { outcome = ex.Code.ToString(); throw; }
+        catch (Exception ex) { outcome = ex.GetType().Name; throw; }
+        finally
+        {
+            var summary = TraceText.Arguments(args);
+            Invoke(CallTraced, $"{method}{(summary.Length == 0 ? "" : " " + summary)} {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms {outcome}");
+        }
+    }
+
+    private async Task<TResult> SendAsync<TResult>(string method, PipeArguments? args, CancellationToken ct)
     {
         var connection = await GetConnectionAsync(ct).ConfigureAwait(false);
         var id = Interlocked.Increment(ref nextId);

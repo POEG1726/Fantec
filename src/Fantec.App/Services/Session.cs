@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Fantec.Client;
 using Fantec.Contracts;
 using Microsoft.UI.Dispatching;
 
@@ -17,12 +19,50 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
     public event Action<EventEntry>? EventLogged;
     public event Action<string>? Failed;
 
+    private readonly TraceFile _trace = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Fantec", "logs"));
+    private DispatcherQueueTimer? _heartbeat;
+    private long _lastBeat, _lastSnapshot;
+    private volatile bool _verbose;
+
+    public string LogFolder => _trace.Directory;
+
+    private void Log(string source, string text)
+    {
+        if (_verbose) _trace.Write(source, text);
+    }
+
     public async Task StartAsync()
     {
+        if (Client is FantecClient traced)
+        {
+            traced.TraceReceived += text => Log("svc", text);
+            traced.CallTraced += text => Log("ui", text);
+        }
         Client.DocumentChanged += d => queue.TryEnqueue(() => Apply(d));
-        Client.SnapshotReceived += s => queue.TryEnqueue(() => { Snapshot = s; SnapshotChanged?.Invoke(); });
-        Client.EventLogged += e => queue.TryEnqueue(() => EventLogged?.Invoke(e));
-        Client.ConnectionChanged += c => queue.TryEnqueue(async () => await OnConnectionAsync(c));
+        Client.SnapshotReceived += s =>
+        {
+            var arrived = Stopwatch.GetTimestamp();
+            var last = Interlocked.Exchange(ref _lastSnapshot, arrived);
+            var gap = Stopwatch.GetElapsedTime(last, arrived).TotalMilliseconds;
+            if (last != 0 && gap > 2.5 * Document.Settings.UpdateIntervalMilliseconds) Log("ui", $"no snapshot for {gap:0} ms");
+            queue.TryEnqueue(() =>
+            {
+                var waited = Stopwatch.GetElapsedTime(arrived).TotalMilliseconds;
+                if (waited > 250) Log("ui", $"snapshot {s.Sequence} waited {waited:0} ms for the UI thread");
+                Snapshot = s;
+                SnapshotChanged?.Invoke();
+            });
+        };
+        Client.EventLogged += e =>
+        {
+            Log("svc", $"event {e.Level} {e.Message}{(e.TargetId is { } id ? $" ({id})" : "")}");
+            queue.TryEnqueue(() => EventLogged?.Invoke(e));
+        };
+        Client.ConnectionChanged += c =>
+        {
+            Log("ui", c ? "connected" : "connection lost");
+            queue.TryEnqueue(async () => await OnConnectionAsync(c));
+        };
         try
         {
             await Client.ConnectAsync();
@@ -41,6 +81,7 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
                 var document = await Client.GetDocumentAsync();
                 Snapshot = await Client.GetSnapshotAsync();
                 Document = document;           // a restarted service may count revisions from a lower number
+                UpdateVerbose();
                 DocumentChanged?.Invoke();
                 SnapshotChanged?.Invoke();
             });
@@ -52,7 +93,33 @@ public sealed class Session(IFantecClient client, DispatcherQueue queue)
     {
         if (document.Revision <= Document.Revision) return;   // the service also pushes our own edit back; apply it once
         Document = document;
+        UpdateVerbose();
         DocumentChanged?.Invoke();
+    }
+
+    private void UpdateVerbose()
+    {
+        var on = Document.Settings.VerboseLog;
+        if (on == _verbose) return;
+        if (!on) Log("ui", "verbose log off");
+        _verbose = on;
+        if (on) Log("ui", "verbose log on");
+        if (_heartbeat is null)
+        {
+            _heartbeat = queue.CreateTimer();
+            _heartbeat.Interval = TimeSpan.FromMilliseconds(100);
+            _heartbeat.Tick += (_, _) =>
+            {
+                // The timer fires every 100 ms; a longer gap means the UI thread was busy.
+                var now = Stopwatch.GetTimestamp();
+                var gap = Stopwatch.GetElapsedTime(_lastBeat, now).TotalMilliseconds;
+                _lastBeat = now;
+                if (gap > 350) Log("ui", $"UI thread blocked {gap - 100:0} ms");
+            };
+        }
+        _lastBeat = Stopwatch.GetTimestamp();
+        if (on) _heartbeat.Start();
+        else _heartbeat.Stop();
     }
 
     /// <summary>Runs a mutation and applies the document it returns.</summary>

@@ -27,6 +27,7 @@ internal sealed class ServiceHost : IDisposable
     private readonly StartupReconciler? startup;
     private readonly Func<Task>? requestWindowsStop;
     private TaskCompletionSource<Snapshot>? snapshotRefresh;
+    private readonly ServiceTrace trace;
 
     public ServiceHost(ServiceOptions options, IControlBackend? simulationBackend = null,
         StartupReconciler? startup = null, Func<Task>? requestWindowsStop = null)
@@ -34,6 +35,7 @@ internal sealed class ServiceHost : IDisposable
         this.options = options;
         this.startup = startup;
         this.requestWindowsStop = requestWindowsStop;
+        trace = new(text => Broadcast("trace", text, uiOnly: true));
         security = MakeSecurity();
         Directory.CreateDirectory(options.DataDirectory);
         lease = new FileStream(Path.Combine(options.DataDirectory, "service.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -56,7 +58,12 @@ internal sealed class ServiceHost : IDisposable
                 startup?.Update(doc.Settings.StartWithWindows);
                 Broadcast("documentChanged", doc);
             };
-            engine.SnapshotReceived += snapshot => Broadcast("snapshot", snapshot);
+            engine.SnapshotReceived += snapshot =>
+            {
+                Broadcast("snapshot", snapshot);
+                if (Verbose) trace.Snapshot(snapshot);
+                else trace.Clear();
+            };
             engine.EventLogged += entry => Broadcast("eventLogged", entry);
         }
         catch
@@ -174,7 +181,9 @@ internal sealed class ServiceHost : IDisposable
                     var refresh = waiting is not null && engine.NeedsSnapshotRefresh;
                     var previous = engine.Snapshot.Sequence;
                     // Use the normal engine read slot and timeout, even with several waiting clients.
+                    var tickStarted = time.GetTimestamp();
                     engine.Tick(TimeSpan.FromSeconds(Math.Min(delta, 2)), refresh);
+                    if (Verbose) trace.Tick(time.GetElapsedTime(tickStarted), engine.Document.Settings.UpdateIntervalMilliseconds);
                     if (waiting is not null && (engine.Snapshot.Sequence != previous || !refresh))
                     {
                         snapshotRefresh = null;
@@ -219,15 +228,27 @@ internal sealed class ServiceHost : IDisposable
                 try { request = JsonSerializer.Deserialize(line, FantecJsonContext.Type<PipeRequest>()); }
                 catch (JsonException) { break; }
                 if (request is null) break;
+                var arrived = Stopwatch.GetTimestamp();
                 Task<Snapshot>? refresh;
                 lock (gate)
                 {
+                    var waited = Stopwatch.GetElapsedTime(arrived);
+                    var before = engine.Snapshot;
                     if (Handle(session, request, out refresh) is { } reply)
+                    {
                         session.Send(reply);
+                        Trace(session, request, reply, waited, Stopwatch.GetElapsedTime(arrived) - waited, before);
+                    }
                 }
                 if (refresh is null) continue;
                 var sample = await refresh.WaitAsync(ct).ConfigureAwait(false);
-                lock (gate) session.Send(Handle(session, request, out _, sample)!);
+                lock (gate)
+                {
+                    var waited = Stopwatch.GetElapsedTime(arrived);
+                    var reply = Handle(session, request, out _, sample)!;
+                    session.Send(reply);
+                    Trace(session, request, reply, waited, Stopwatch.GetElapsedTime(arrived) - waited, sample);
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
@@ -264,12 +285,23 @@ internal sealed class ServiceHost : IDisposable
         }
     }
 
-    private void Broadcast<T>(string name, T data)
+    private void Broadcast<T>(string name, T data, bool uiOnly = false)
     {
         if (sessions.Count == 0) return;
         var push = new Packet(new PipeMessage(Event: name, Data: FantecJsonContext.Element(data)));
         foreach (var session in sessions)
-            if (session.Kind is not null) session.Send(push);
+            if (session.Kind is { } kind && (!uiOnly || kind == ClientKind.Ui)) session.Send(push);
+    }
+
+    private bool Verbose => engine.Document.Settings.VerboseLog;
+
+    private void Trace(Session session, PipeRequest request, Packet reply, TimeSpan waited, TimeSpan handled, Snapshot before)
+    {
+        if (!Verbose || session.Kind is not { } kind || request.Method == "hello") return;
+        PipeArguments? args = null;
+        try { args = request.Params?.Deserialize(FantecJsonContext.Type<PipeArguments>()); }
+        catch (JsonException) { }
+        trace.Request(kind, request.Method, args, waited, handled, reply.Message.Error?.Code.ToString(), before, clock.GetUtcNow());
     }
 
     private Packet? Handle(Session session, PipeRequest request, out Task<Snapshot>? refresh, Snapshot? sample = null)

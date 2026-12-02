@@ -22,6 +22,7 @@ namespace Fantec.Contracts;
 [JsonSerializable(typeof(IReadOnlyList<BiosTarget>))]
 [JsonSerializable(typeof(double?))]
 [JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(JsonElement))]
 public partial class FantecJsonContext : JsonSerializerContext
 {

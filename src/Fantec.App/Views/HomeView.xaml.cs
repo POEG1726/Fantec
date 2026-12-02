@@ -42,7 +42,7 @@ public sealed partial class HomeView : UserControl
     private async void Reorder<T>(ObservableCollection<T> rows, int from, int to, Func<T, string> id, Func<IFantecClient, string[], Task<Document>> reorder)
     {
         if (from < 0 || to < 0 || from >= rows.Count || to >= rows.Count) return;
-        rows.Move(from, to);
+        MoveRow(rows, from, to);
         var ids = rows.Select(id).ToArray();
         _holdOrder++;
         await _session.EditAsync(c => reorder(c, ids));
@@ -118,10 +118,18 @@ public sealed partial class HomeView : UserControl
             var found = -1;
             for (var i = index; i < rows.Count; i++) if (key(rows[i]) == id) { found = i; break; }
             if (found < 0) rows.Insert(index, create(id));
-            else if (found != index) rows.Move(found, index);
+            else if (found != index) MoveRow(rows, found, index);
             index++;
         }
         while (rows.Count > index) rows.RemoveAt(rows.Count - 1);
+    }
+
+    // After a Move the list redrew every card's toggle; out and back in touches only the moved card.
+    private static void MoveRow<T>(ObservableCollection<T> rows, int from, int to)
+    {
+        var row = rows[from];
+        rows.RemoveAt(from);
+        rows.Insert(to, row);
     }
 
     private async void OnNewCurve(object sender, RoutedEventArgs e)
@@ -263,7 +271,10 @@ public sealed partial class HomeView : UserControl
         var box = new TextBox { Text = fan.DisplayName, Width = 320, MaxLength = 40 };
         var dialog = Dialogs.Create(XamlRoot, "Rename fan", box, "Rename", "Cancel");
         var entered = false;
-        box.PreviewKeyDown += (_, k) => { if (k.Key == Windows.System.VirtualKey.Enter) { entered = true; dialog.Hide(); } };   // Enter confirms
+        // Enter confirms. The dialog closes on the key's release, so neither half of the key press reaches the card's
+        // menu button, which gets focus back when the dialog closes.
+        box.PreviewKeyDown += (_, k) => { if (k.Key == Windows.System.VirtualKey.Enter) { entered = true; k.Handled = true; } };
+        box.PreviewKeyUp += (_, k) => { if (entered && k.Key == Windows.System.VirtualKey.Enter) { k.Handled = true; dialog.Hide(); } };
         box.Loaded += (_, _) => box.SelectAll();
         if ((await dialog.OpenAsync() == ContentDialogResult.Primary || entered) && box.Text.Trim().Length > 0
             && _session.Fan(row.Id) is { } current && box.Text.Trim() != current.DisplayName)   // an unchanged name adds no undo step

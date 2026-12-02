@@ -181,14 +181,33 @@ internal static class Program
         PostMessage(_hwnd, 0, 0, 0);
         DestroyMenu(menu);
 
-        if (choice == quit) _ = QuitAsync();
+        if (choice == quit && AskBeforeQuit(out var saveTo)) _ = QuitAsync(saveTo);
     }
 
-    // Returns the fans to the BIOS, stops the service, closes the window and the tray icon.
-    private static async Task QuitAsync()
+    // With unsaved changes, asks first: save them to the active profile, quit without saving, or stay.
+    // Without an active profile there is nothing to save to from here, so it only asks whether to quit.
+    private static bool AskBeforeQuit(out int? saveTo)
+    {
+        saveTo = null;
+        Document document;
+        lock (Gate) document = _document;
+        if (!_connected || !document.HasUnsavedChanges) return true;
+        const uint look = MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST;
+        if (document.ActiveSlot is { } slot && document.Slots.FirstOrDefault(s => s.Index == slot) is { } profile)
+        {
+            var answer = MessageBox(_hwnd, $"Save the changes to {profile.Name} before quitting?", "Fantec", MB_YESNOCANCEL | look);
+            if (answer == IDYES) saveTo = slot;
+            return answer != IDCANCEL;
+        }
+        return MessageBox(_hwnd, "The current setup is not saved to a profile. Quit anyway?", "Fantec", MB_OKCANCEL | look) == IDOK;
+    }
+
+    // Saves when asked, returns the fans to the BIOS, stops the service, closes the window and the tray icon.
+    private static async Task QuitAsync(int? saveTo)
     {
         try
         {
+            if (_connected && saveTo is { } slot) await _client.SaveSlotAsync(slot);
             if (_connected) await _client.ShutdownAsync();
         }
         catch (Exception)

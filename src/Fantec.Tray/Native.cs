@@ -8,6 +8,8 @@ internal static unsafe partial class Native
     internal const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4;
     internal const uint MF_STRING = 0, MF_GRAYED = 1, MF_CHECKED = 8, MF_SEPARATOR = 0x800;
     internal const uint TPM_RIGHTBUTTON = 2, TPM_RETURNCMD = 0x100;
+    internal const uint MB_OKCANCEL = 1, MB_YESNOCANCEL = 3, MB_ICONWARNING = 0x30, MB_SETFOREGROUND = 0x10000, MB_TOPMOST = 0x40000;
+    internal const int IDOK = 1, IDCANCEL = 2, IDYES = 6;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct POINT { public int X, Y; }
@@ -75,6 +77,7 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static partial bool DestroyMenu(nint menu);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static partial bool SetForegroundWindow(nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static partial bool GetCursorPos(out POINT p);
+    [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)] internal static partial int MessageBox(nint h, string text, string caption, uint type);
     [LibraryImport("user32.dll")] internal static partial int GetSystemMetrics(int i);
     [LibraryImport("user32.dll", EntryPoint = "LoadImageW")] internal static partial nint LoadImage(nint instance, nint name, uint type, int cx, int cy, uint flags);
     [LibraryImport("user32.dll")] internal static partial nint CreateIconIndirect(in ICONINFO i);

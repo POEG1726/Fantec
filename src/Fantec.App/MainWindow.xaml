@@ -52,9 +52,11 @@
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Viewbox Width="22" Height="22" AutomationProperties.AccessibilityView="Raw">
-                    <Canvas Width="24" Height="24">
-                        <Path Fill="{ThemeResource FBarInk}" Data="F1 M11.12,9.69 C7.16,8.26 6.06,3.64 8.92,1.66 C12.22,-0.54 17.94,0.56 19.70,3.86 C15.96,3.64 12.88,5.84 12.99,9.69 Z M14.44,12.39 C17.66,9.68 22.21,11.04 22.49,14.50 C22.75,18.46 18.94,22.86 15.20,22.74 C17.26,19.61 16.89,15.84 13.51,14.01 Z M10.44,13.92 C11.18,18.06 7.73,21.32 4.59,19.84 C1.03,18.08 -0.88,12.58 1.10,9.40 C2.78,12.75 6.23,14.32 9.50,12.30 Z" />
-                        <Ellipse Canvas.Left="9.90" Canvas.Top="9.90" Width="4.20" Height="4.20" Fill="{ThemeResource FAccent}" />
+                    <Canvas Width="100" Height="100">
+                        <Path Stroke="{ThemeResource FAccent}" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M50,6 V94 M50,26 L39,15 M50,26 L61,15 M50,74 L39,85 M50,74 L61,85" />
+                        <Path Stroke="{ThemeResource FAccent}" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M50,6 V94 M50,26 L39,15 M50,26 L61,15 M50,74 L39,85 M50,74 L61,85"><Path.RenderTransform><RotateTransform Angle="60" CenterX="50" CenterY="50" /></Path.RenderTransform></Path>
+                        <Path Stroke="{ThemeResource FAccent}" StrokeThickness="7.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M50,6 V94 M50,26 L39,15 M50,26 L61,15 M50,74 L39,85 M50,74 L61,85"><Path.RenderTransform><RotateTransform Angle="120" CenterX="50" CenterY="50" /></Path.RenderTransform></Path>
+                        <Ellipse Canvas.Left="42" Canvas.Top="42" Width="16" Height="16" Fill="{ThemeResource FAccent}" />
                     </Canvas>
                 </Viewbox>
                 <TextBlock Text="Fantec" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource FBarInk}" VerticalAlignment="Center" />

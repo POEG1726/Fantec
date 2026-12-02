@@ -106,13 +106,32 @@ public static class Look
     /// </summary>
     public static void BlurOnOutsideClick(UIElement area, Func<Control?> sink)
     {
+        var blurred = false;
         area.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
+            blurred = false;
             if (area.XamlRoot is null || FocusManager.GetFocusedElement(area.XamlRoot) is not TextBox box) return;
             for (var node = e.OriginalSource as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
                 if (ReferenceEquals(node, box)) return;
+            blurred = true;
             sink()?.Focus(FocusState.Pointer);
         }), true);
+        // Releasing on a blank spot of a scroll viewer hands focus to its first input box, so it is moved out again.
+        area.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) =>
+        {
+            if (!blurred) return;
+            blurred = false;
+            area.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (area.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is TextBox) sink()?.Focus(FocusState.Pointer);
+            });
+        }), true);
+    }
+
+    /// <summary>Removes the clear button (X) of an input box; the window calls it for every box that gets focus.</summary>
+    public static void HideClearButton(TextBox box)
+    {
+        if (Find(box, "DeleteButton") is { } button) button.MinWidth = button.MaxWidth = 0;
     }
 
     /// <summary>In a dialog, focus goes to its primary button (Enter does the same there), or to Close when it has none.</summary>

@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
         // that draws a focus ring. The control takes the same focus again as programmatic, which draws none.
         FocusManager.GotFocus += (_, e) =>
         {
+            if (e.NewFocusedElement is TextBox box) Look.HideClearButton(box);     // no input box shows the clear button (X)
             if (e.NewFocusedElement is Control { FocusState: FocusState.Keyboard } control and not TextBox)
                 DispatcherQueue.TryEnqueue(() => { if (control.FocusState == FocusState.Keyboard) control.Focus(FocusState.Programmatic); });
         };

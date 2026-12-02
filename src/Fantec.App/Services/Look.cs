@@ -117,10 +117,12 @@ public static class Look
             sink()?.Focus(FocusState.Pointer);
         }), true);
         // Releasing on a blank spot of a scroll viewer hands focus to its first input box, so it is moved out again.
-        area.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) =>
+        area.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
             if (!blurred) return;
             blurred = false;
+            for (var node = e.OriginalSource as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+                if (node is TextBox) return;            // released on an input box: that focus is wanted
             area.DispatcherQueue.TryEnqueue(() =>
             {
                 if (area.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is TextBox) sink()?.Focus(FocusState.Pointer);

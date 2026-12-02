@@ -29,7 +29,8 @@ public sealed partial class CurveEditor : UserControl
     private readonly Path _line = new() { StrokeThickness = 2.5, StrokeLineJoin = PenLineJoin.Round };
     private readonly Path _ghost = new() { StrokeThickness = 2, StrokeDashArray = [3, 3] };
     private readonly Line _marker = new() { StrokeThickness = 1.5, StrokeDashArray = [2, 2] };
-    private readonly Ellipse _ring = new() { Width = 22, Height = 22, StrokeThickness = 2, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    // The selected point is drawn as a solid dot over its handle; it lets the pointer through to the handle.
+    private readonly Ellipse _dot = new() { Width = 16, Height = 16, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly List<Thumb> _thumbs = [];
     private readonly List<TextBlock> _labels = [];
 
@@ -43,7 +44,7 @@ public sealed partial class CurveEditor : UserControl
     private readonly DispatcherQueueTimer _noticeTimer;
 
     private readonly TextBlock _pointName = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 86 };
-    private readonly TextBlock _hint = new() { Text = "Point at a point on the curve to type its exact values.", VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _hint = new() { Text = "This curve has no points.", VerticalAlignment = VerticalAlignment.Center };
     private readonly NumberBox _pointTemperature = new() { Width = 84, Minimum = -20, Maximum = 150 };
     private readonly NumberBox _pointValue = new() { Width = 84, Minimum = 0 };
     private readonly TextBlock _valueUnit = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -57,7 +58,8 @@ public sealed partial class CurveEditor : UserControl
     private double _maxValue = 100;
     private Func<double, string> _temperature = t => $"{t:0} °C";
     private int _dragIndex = -1;
-    private int _selected = -1;
+    private int _selected;
+    private int _rowPoint = -1;             // the point the number boxes show
     private Point _dragPosition;
 
     public event Action<Curve>? Previewed;
@@ -75,7 +77,8 @@ public sealed partial class CurveEditor : UserControl
         _canvas.Children.Add(_ghost);
         _canvas.Children.Add(_line);
         _canvas.Children.Add(_marker);
-        _canvas.Children.Add(_ring);
+        _canvas.Children.Add(_dot);
+        Canvas.SetZIndex(_dot, 1);
         var root = new Grid();
         root.Children.Add(_canvas);
         root.Children.Add(_notice);
@@ -113,7 +116,7 @@ public sealed partial class CurveEditor : UserControl
     public void Show(Curve? curve, IReadOnlyList<CurveShape> ghosts, double? input, double maxValue, Func<double, string> temperature)
     {
         if (IsDragging) return;
-        if (curve?.Id != _curve?.Id) _selected = -1;
+        if (curve?.Id != _curve?.Id) _selected = 0;      // a new curve starts on its first point
         _curve = curve;
         _shape = CurveShape.Of(curve);
         _ghosts = ghosts;
@@ -148,7 +151,7 @@ public sealed partial class CurveEditor : UserControl
         _line.Stroke = Brush("FAccent");
         _ghost.Stroke = Brush("FHot");
         _marker.Stroke = Brush("FHot");
-        _ring.Stroke = Brush("FAccent");
+        _dot.Fill = Brush("FAccent");
         foreach (var label in _labels) label.Foreground = Brush("FSub");
         _hint.Foreground = Brush("FSub");
     }
@@ -221,12 +224,12 @@ public sealed partial class CurveEditor : UserControl
             AutomationProperties.SetName(_thumbs[i], text);
             ToolTipService.SetToolTip(_thumbs[i], text);
         }
-        if (_selected >= _shape.Handles.Count) _selected = _shape.Handles.Count - 1;
-        _ring.Visibility = _selected >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        _selected = Math.Clamp(_selected, 0, _shape.Handles.Count - 1);      // -1 only without points
+        _dot.Visibility = _selected >= 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_selected >= 0)
         {
-            Canvas.SetLeft(_ring, X(_shape.Handles[_selected].Temperature) - 11);
-            Canvas.SetTop(_ring, Y(_shape.Handles[_selected].Value) - 11);
+            Canvas.SetLeft(_dot, X(_shape.Handles[_selected].Temperature) - 8);
+            Canvas.SetTop(_dot, Y(_shape.Handles[_selected].Value) - 8);
         }
         SyncRow();
     }
@@ -264,21 +267,24 @@ public sealed partial class CurveEditor : UserControl
         PlaceThumbs();
     }
 
-    // Shows the selected point in the number boxes; a box being typed in keeps its text unless the value was just set from it.
+    // Shows the selected point in the number boxes. While either box has focus the row stays on the point it shows, so
+    // typed values land on that point even if the pointer selects another one meanwhile.
     private void SyncRow(bool force = false)
     {
-        var selected = _selected >= 0 && _selected < _shape.Handles.Count;
+        if (!force && (Typing(_pointTemperature) || Typing(_pointValue)) && _rowPoint < _shape.Handles.Count) return;
+        _rowPoint = _selected;
+        var selected = _rowPoint >= 0 && _rowPoint < _shape.Handles.Count;
         _pointName.Visibility = _pointFields.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         _hint.Visibility = selected ? Visibility.Collapsed : Visibility.Visible;
         if (!selected) return;
-        var p = _shape.Handles[_selected];
-        _pointName.Text = $"Point {_selected + 1} of {_shape.Handles.Count}";
+        var p = _shape.Handles[_rowPoint];
+        _pointName.Text = $"Point {_rowPoint + 1} of {_shape.Handles.Count}";
         _pointTemperature.IsEnabled = _curve is not FlatCurve;
-        _pointValue.Maximum = _maxValue;
         _valueUnit.Text = _curve?.Unit == CurveUnit.Rpm ? "RPM" : "%";
         _syncing = true;
-        if (force || !Typing(_pointTemperature)) _pointTemperature.Value = Math.Round(p.Temperature, 1);
-        if (force || !Typing(_pointValue)) _pointValue.Value = Math.Round(p.Value, 1);
+        _pointValue.Maximum = _maxValue;
+        _pointTemperature.Value = Math.Round(p.Temperature, 1);
+        _pointValue.Value = Math.Round(p.Value, 1);
         _syncing = false;
     }
 
@@ -294,10 +300,11 @@ public sealed partial class CurveEditor : UserControl
 
     private void Typed(double? temperature, double? value)
     {
-        if (_syncing || _curve is null || _selected < 0 || _selected >= _shape.Handles.Count) return;
+        if (_syncing || _curve is null || _rowPoint < 0 || _rowPoint >= _shape.Handles.Count) return;
+        _selected = _rowPoint;              // the typed point is the selected one again
         if (double.IsNaN(temperature ?? 0) || double.IsNaN(value ?? 0)) { SyncRow(force: true); return; }
-        var p = _shape.Handles[_selected];
-        MoveTo(_selected, temperature ?? p.Temperature, value ?? p.Value);
+        var p = _shape.Handles[_rowPoint];
+        MoveTo(_rowPoint, temperature ?? p.Temperature, value ?? p.Value);
         SyncRow(force: true);
         Committed?.Invoke(_curve);
     }
@@ -336,6 +343,7 @@ public sealed partial class CurveEditor : UserControl
     private void OnAddPoint(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (_curve is not GraphCurve graph) return;
+        if (e.OriginalSource is DependencyObject source && _thumbs.Any(t => IsInside(source, t))) return;     // a double-click on a point
         var position = e.GetPosition(_canvas);
         var point = new CurvePoint(
             Math.Round(Math.Clamp(Temperature(position.X), RangeMin, RangeMax)),

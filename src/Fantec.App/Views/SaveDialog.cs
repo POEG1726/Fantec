@@ -23,6 +23,7 @@ public static class SaveDialog
             catch (Exception) { }      // the list only helps; saving works without it
 
         var target = new ComboBox { MinWidth = 260 };
+        target.Loaded += Look.HidePill;
         foreach (var s in slots) target.Items.Add(s.Name + (s == active ? " (current)" : s.HasData ? "" : " (empty)"));
         var preferred = active ?? slots.FirstOrDefault(s => !s.HasData) ?? slots[0];
         target.SelectedIndex = IndexOf(preferred);
@@ -56,7 +57,9 @@ public static class SaveDialog
             });
             var list = new StackPanel { Spacing = 4 };
             foreach (var line in lines) list.Children.Add(new TextBlock { Style = Style("SubText"), Text = "•  " + line, TextWrapping = TextWrapping.Wrap });
-            if (lines.Count > 0) content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300 });
+            // Auto: an always-on scroll bar expands under the pointer, taller than a short list, and grew the dialog.
+            if (lines.Count > 0)
+                content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300, Background = Look.Clear, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         }
 
         var result = await Dialogs.Create(root, "Save changes", content, "Save", "Cancel", width: 440).OpenAsync();

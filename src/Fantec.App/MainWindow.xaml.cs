@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
         FocusManager.GotFocus += (_, e) =>
         {
             if (e.NewFocusedElement is TextBox box) Look.HideClearButton(box);     // no input box shows the clear button (X)
+            if (e.NewFocusedElement is Control focused) focused.UseSystemFocusVisuals = false;   // no control ever draws a focus ring
             if (e.NewFocusedElement is Control { FocusState: FocusState.Keyboard } control and not TextBox)
                 DispatcherQueue.TryEnqueue(() => { if (control.FocusState == FocusState.Keyboard) control.Focus(FocusState.Programmatic); });
         };
@@ -234,7 +235,7 @@ public sealed partial class MainWindow : Window
             UpdateTitleBar();       // the buttons after it moved
         }
         var target = d.ActiveSlot is { } slot ? d.Slots.FirstOrDefault(s => s.Index == slot)?.Name : null;
-        var tip = target is null ? "Save to a profile (Ctrl+S)" : $"Save to {target} (Ctrl+S)";
+        var tip = target is null ? "Review and save to a profile (Ctrl+S)" : $"Review and save to {target} (Ctrl+S)";
         if (ToolTipService.GetToolTip(UnsavedButton) as string != tip) ToolTipService.SetToolTip(UnsavedButton, tip);
     }
 

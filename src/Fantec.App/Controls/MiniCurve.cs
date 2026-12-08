@@ -73,11 +73,28 @@ public sealed partial class MiniCurve : UserControl
         PlaceDot();
     }
 
+    // The dot sits on the line at the current temperature. The fan's actual output lags behind the curve (damping,
+    // steps), so placing the dot at that output would leave it off the line while the temperature moves.
     private void PlaceDot()
     {
         _dot.Visibility = _input is not null && _output is not null && _shape.Line.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_dot.Visibility == Visibility.Collapsed) return;
-        Canvas.SetLeft(_dot, X(_input!.Value) - 5);
-        Canvas.SetTop(_dot, Y(_output!.Value) - 5);
+        var t = Math.Clamp(_input!.Value, _shape.RangeMin, _shape.RangeMax);
+        Canvas.SetLeft(_dot, X(t) - 5);
+        Canvas.SetTop(_dot, Y(ValueAt(t)) - 5);
+    }
+
+    private double ValueAt(double t)
+    {
+        var line = _shape.Line;
+        if (t <= line[0].Temperature) return line[0].Value;
+        for (var i = 1; i < line.Count; i++)
+        {
+            if (t > line[i].Temperature) continue;
+            var (a, b) = (line[i - 1], line[i]);
+            var span = b.Temperature - a.Temperature;
+            return span <= 0 ? b.Value : a.Value + (t - a.Temperature) / span * (b.Value - a.Value);
+        }
+        return line[^1].Value;
     }
 }
